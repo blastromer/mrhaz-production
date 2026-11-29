@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<rect x="90" y="80" width="332" height="332" rx="45" fill="#F3FBF5"/>
+<path d="M240 155h180a22 22 0 0 1 22 22v180a22 22 0 0 1-22 22H120a22 22 0 0 1-22-22v-92h220v-88z" fill="#35C85A" opacity=".9"/>
+<text x="256" y="475" text-anchor="middle" font-family="Arial" font-size="28" font-weight="700" fill="#31523F">No Records Yet</text>
+</svg>

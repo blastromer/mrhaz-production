@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 165" fill="none">
+<g font-family="Arial" font-size="20" font-weight="700">
+<rect x="20" y="30" width="115" height="46" rx="23" fill="#E3F8E9"/><circle cx="45" cy="53" r="8" fill="#16A34A"/><text x="62" y="60" fill="#126B35">Active</text>
+<rect x="150" y="30" width="135" height="46" rx="23" fill="#E7F0FF"/><circle cx="175" cy="53" r="8" fill="#2563EB"/><text x="192" y="60" fill="#1D4ED8">Completed</text>
+<rect x="300" y="30" width="120" height="46" rx="23" fill="#FFF4D8"/><circle cx="325" cy="53" r="8" fill="#F59E0B"/><text x="342" y="60" fill="#92400E">Pending</text>
+<rect x="20" y="95" width="125" height="46" rx="23" fill="#FFE7E7"/><circle cx="45" cy="118" r="8" fill="#EF4444"/><text x="62" y="125" fill="#B91C1C">Overdue</text>
+<rect x="160" y="95" width="120" height="46" rx="23" fill="#F0E7FF"/><circle cx="185" cy="118" r="8" fill="#8B5CF6"/><text x="202" y="125" fill="#6D28D9">Review</text>
+<rect x="295" y="95" width="120" height="46" rx="23" fill="#EEF1F0"/><circle cx="320" cy="118" r="8" fill="#6B7280"/><text x="337" y="125" fill="#374151">Inactive</text>
+</g>
+</svg>

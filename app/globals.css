@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+:root {
+  --brand-950: #03452a;
+  --brand-900: #05572c;
+  --brand-800: #087a3a;
+  --brand-600: #16a34a;
+  --lime: #b7e81a;
+  --lime-soft: #ddf5a6;
+  --bg: #ffffff;
+  --wash: #f1faf4;
+  --field: #f3f8f5;
+  --text: #0f1f17;
+  --text-muted: #556860;
+  --border: #dce6e0;
+  --danger: #dc2626;
+}
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta);
+  --color-forest: #07341e;
+  --color-forest-deep: #042615;
+  --color-canopy: #1c9a46;
+  --color-lime: #d4f562;
+  --color-mint: #e4f8d2;
+  --color-ink: #122117;
+  --color-haz-deep: #075a32;
+  --color-haz-primary: #0a7a3b;
+  --color-haz-success: #19a84a;
+  --color-haz-bright: #35c85a;
+  --color-haz-lime: #b7e800;
+  --color-haz-gold: #ffd84d;
+  --color-haz-soft: #f7fff9;
+  --color-haz-text: #10251b;
+  --color-haz-muted: #6b7d73;
+  --color-haz-border: #dce9e0;
+  --color-brand-950: #03452a;
+  --color-brand-900: #05572c;
+  --color-brand-800: #087a3a;
+  --color-brand-600: #16a34a;
+  --color-auth-lime: #b7e81a;
+  --color-auth-lime-soft: #ddf5a6;
+  --color-auth-wash: #f1faf4;
+  --color-auth-field: #f3f8f5;
+  --color-auth-text: #0f1f17;
+  --color-auth-muted: #556860;
+  --color-auth-border: #dce6e0;
+  --color-auth-danger: #dc2626;
+}
+
+@keyframes auth-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes auth-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-plus-jakarta), sans-serif;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--field) inset !important;
+  -webkit-text-fill-color: var(--text) !important;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.auth-motion {
+  animation: auth-fade-up 450ms ease-out both;
+}
+
+.auth-float {
+  animation: auth-float 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-motion,
+  .auth-float {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<rect x="90" y="80" width="332" height="332" rx="45" fill="#F3FBF5"/>
+<path d="M110 90h250v330H110zM155 155h160M155 215h160M155 275h120" fill="#35C85A" opacity=".9"/>
+<text x="256" y="475" text-anchor="middle" font-family="Arial" font-size="28" font-weight="700" fill="#31523F">No Transactions Yet</text>
+</svg>

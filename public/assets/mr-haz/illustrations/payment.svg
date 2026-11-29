@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#0A7A3B"/><stop offset="1" stop-color="#35C85A"/></linearGradient></defs>
+<rect x="78" y="130" width="356" height="210" rx="28" fill="#F7FFF9" stroke="#35C85A" stroke-width="8"/>
+<rect x="78" y="130" width="356" height="60" rx="28" fill="url(#g)"/>
+<path d="M78 190h356" stroke="#35C85A" stroke-width="8"/>
+<circle cx="145" cy="160" r="12" fill="#fff"/><circle cx="178" cy="160" r="12" fill="#fff"/>
+<rect x="110" y="225" width="125" height="26" rx="13" fill="#D9F2E0"/>
+<rect x="110" y="270" width="90" height="26" rx="13" fill="#BCE8C9"/>
+<circle cx="335" cy="275" r="58" fill="#FFD84D" stroke="#D49E00" stroke-width="6"/>
+<text x="335" y="294" text-anchor="middle" font-family="Arial" font-size="48" font-weight="900" fill="#A56C00">₱</text>
+</svg>
