@@ -5,14 +5,28 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { APP_NAV } from "@/components/app/nav";
 import { NavIcon } from "@/components/app/nav-icons";
+import type { AppRoleCode } from "@/lib/auth/profile";
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+const COLLECTOR_HREFS = new Set(["/borrowers", "/collections"]);
+
+export function Sidebar({
+  roleCode,
+  onNavigate,
+}: {
+  roleCode?: AppRoleCode | null;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
+  const items =
+    roleCode === "collector"
+      ? APP_NAV.filter((item) => COLLECTOR_HREFS.has(item.href))
+      : APP_NAV;
+  const homeHref = roleCode === "collector" ? "/collections" : "/dashboard";
 
   return (
     <aside className="flex h-full w-[min(100vw,16.25rem)] flex-col bg-[linear-gradient(180deg,#05572C_0%,#03452A_100%)] text-white sm:w-[260px]">
       <div className="border-b border-white/10 px-4 py-4 sm:py-5">
-        <Link href="/dashboard" className="flex items-center" onClick={onNavigate}>
+        <Link href={homeHref} className="flex items-center" onClick={onNavigate}>
           <Image
             src="/brand/mr-haz-logo.png"
             alt="MR. HAZ"
@@ -28,7 +42,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         className="flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-4 [-webkit-overflow-scrolling:touch]"
         aria-label="Main"
       >
-        {APP_NAV.map((item) => {
+        {items.map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
 

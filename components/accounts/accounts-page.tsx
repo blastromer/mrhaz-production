@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -554,7 +554,7 @@ function BorrowerExpandableRow({
           <HealthBadge status={group.health} />
         </td>
         <td className="px-5 py-3.5" onClick={(event) => event.stopPropagation()}>
-          <RowActions />
+          <RowActions borrowerId={group.id} />
         </td>
       </tr>
 
@@ -900,18 +900,67 @@ function Avatar({ name, color }: { name: string; color: string }) {
   );
 }
 
-function RowActions() {
+function RowActions({ borrowerId }: { borrowerId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   return (
-    <div className="flex items-center gap-1">
-      <IconAction label="View">
-        <Eye className="h-4 w-4" />
-      </IconAction>
-      <IconAction label="Edit">
-        <Pencil className="h-4 w-4" />
-      </IconAction>
-      <IconAction label="More">
+    <div className="relative" ref={menuRef}>
+      <IconAction
+        label="More actions"
+        onClick={() => setOpen((value) => !value)}
+      >
         <MoreHorizontal className="h-4 w-4" />
       </IconAction>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute top-9 right-0 z-20 w-40 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
+            onClick={() => {
+              setOpen(false);
+              router.push(`/accounts/${borrowerId}`);
+            }}
+          >
+            <Eye className="h-4 w-4 text-auth-muted" />
+            View
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
+            onClick={() => {
+              setOpen(false);
+              router.push(`/accounts/${borrowerId}/edit`);
+            }}
+          >
+            <Pencil className="h-4 w-4 text-auth-muted" />
+            Edit
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

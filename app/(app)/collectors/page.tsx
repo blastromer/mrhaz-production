@@ -1,10 +1,17 @@
 import { Suspense } from "react";
 import { CollectorsPage } from "@/components/collectors/collectors-page";
+import { getCurrentProfile } from "@/lib/auth/get-current-profile";
 import { getCollectors } from "@/lib/lending/queries";
 
 async function CollectorsContent() {
-  const collectors = await getCollectors();
-  return <CollectorsPage collectors={collectors} />;
+  const [collectors, profile] = await Promise.all([getCollectors(), getCurrentProfile()]);
+  return (
+    <CollectorsPage
+      collectors={collectors}
+      canSetLogin={profile.roleCode === "super_admin"}
+      canLoginAs={profile.roleCode === "super_admin"}
+    />
+  );
 }
 
 export default function CollectorsRoutePage() {

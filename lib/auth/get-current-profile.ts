@@ -72,3 +72,16 @@ export async function requireAdminProfile() {
   }
   return profile;
 }
+
+/** Admin shell access, plus collectors (e.g. after Super Admin “Login as Collector”). */
+export async function requireAppProfile() {
+  const profile = await getCurrentProfile();
+  if (!profile.isActive) redirect("/login");
+  const allowed =
+    Boolean(profile.roleCode) &&
+    (ADMIN_ROLES.has(profile.roleCode!) || profile.roleCode === "collector");
+  if (!allowed) {
+    redirect("/login?error=unauthorized");
+  }
+  return profile;
+}

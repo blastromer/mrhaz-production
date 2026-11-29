@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   Eye,
+  Loader2,
+  LogIn,
   MapPin,
   MoreHorizontal,
   Pencil,
@@ -13,8 +15,10 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { loginAsCollector } from "@/app/actions/collectors";
 import { CollectorCreateModal } from "@/components/collectors/collector-create-modal";
 import { CollectorEditModal } from "@/components/collectors/collector-edit-modal";
+import { CollectorViewModal } from "@/components/collectors/collector-view-modal";
 import type { CollectorRecord, CollectorStatus } from "@/lib/lending/types";
 
 const pesos = new Intl.NumberFormat("en-PH", {
@@ -40,10 +44,19 @@ function summarizeCollectors(collectors: CollectorRecord[]) {
   };
 }
 
-export function CollectorsPage({ collectors }: { collectors: CollectorRecord[] }) {
+export function CollectorsPage({
+  collectors,
+  canSetLogin = false,
+  canLoginAs = false,
+}: {
+  collectors: CollectorRecord[];
+  canSetLogin?: boolean;
+  canLoginAs?: boolean;
+}) {
   const summary = useMemo(() => summarizeCollectors(collectors), [collectors]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | CollectorStatus>("all");
+  const [viewingCollector, setViewingCollector] = useState<CollectorRecord | null>(null);
   const [editingCollector, setEditingCollector] = useState<CollectorRecord | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -157,6 +170,8 @@ export function CollectorsPage({ collectors }: { collectors: CollectorRecord[] }
               <MobileCollectorCard
                 key={row.id}
                 collector={row}
+                canLoginAs={canLoginAs}
+                onView={() => setViewingCollector(row)}
                 onEdit={() => setEditingCollector(row)}
               />
             ))
@@ -213,7 +228,13 @@ export function CollectorsPage({ collectors }: { collectors: CollectorRecord[] }
                       <StatusDot status={row.status} />
                     </td>
                     <td className="px-5 py-3.5">
-                      <RowActions onEdit={() => setEditingCollector(row)} />
+                      <RowActions
+                        collectorId={row.id}
+                        hasLogin={row.hasLogin}
+                        canLoginAs={canLoginAs}
+                        onView={() => setViewingCollector(row)}
+                        onEdit={() => setEditingCollector(row)}
+                      />
                     </td>
                   </tr>
                 ))
@@ -235,9 +256,21 @@ export function CollectorsPage({ collectors }: { collectors: CollectorRecord[] }
 
       {creating ? <CollectorCreateModal onClose={() => setCreating(false)} /> : null}
 
+      {viewingCollector && !editingCollector ? (
+        <CollectorViewModal
+          collector={viewingCollector}
+          onClose={() => setViewingCollector(null)}
+          onEdit={() => {
+            setEditingCollector(viewingCollector);
+            setViewingCollector(null);
+          }}
+        />
+      ) : null}
+
       {editingCollector ? (
         <CollectorEditModal
           collector={editingCollector}
+          canSetLogin={canSetLogin}
           onClose={() => setEditingCollector(null)}
         />
       ) : null}
@@ -322,18 +355,109 @@ function StatusDot({ status }: { status: CollectorStatus }) {
   );
 }
 
-function RowActions({ onEdit }: { onEdit: () => void }) {
+function RowActions({
+  collectorId,
+  hasLogin,
+  canLoginAs,
+  onView,
+  onEdit,
+}: {
+  collectorId: string;
+  hasLogin: boolean;
+  canLoginAs: boolean;
+  onView: () => void;
+  onEdit: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const showLoginAs = canLoginAs && hasLogin;
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   return (
-    <div className="flex items-center gap-1">
-      <IconAction label="View">
-        <Eye className="h-4 w-4" />
-      </IconAction>
-      <IconAction label="Edit" onClick={onEdit}>
-        <Pencil className="h-4 w-4" />
-      </IconAction>
-      <IconAction label="More">
+    <div className="relative" ref={menuRef}>
+      <IconAction label="More actions" onClick={() => setOpen((value) => !value)}>
         <MoreHorizontal className="h-4 w-4" />
       </IconAction>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute top-9 right-0 z-20 w-52 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
+            onClick={() => {
+              setOpen(false);
+              onView();
+            }}
+          >
+            <Eye className="h-4 w-4 text-auth-muted" />
+            View
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
+            onClick={() => {
+              setOpen(false);
+              onEdit();
+            }}
+          >
+            <Pencil className="h-4 w-4 text-auth-muted" />
+            Edit
+          </button>
+          {showLoginAs ? (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={pending}
+              className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8] disabled:opacity-50"
+              onClick={() => {
+                setError(null);
+                startTransition(async () => {
+                  const result = await loginAsCollector(collectorId);
+                  if (result?.error) {
+                    setError(result.error);
+                    return;
+                  }
+                  setOpen(false);
+                });
+              }}
+            >
+              {pending ? (
+                <Loader2 className="h-4 w-4 animate-spin text-auth-muted" />
+              ) : (
+                <LogIn className="h-4 w-4 text-auth-muted" />
+              )}
+              Login as Collector
+            </button>
+          ) : null}
+          {error ? (
+            <p className="border-t border-[#EEF3EF] px-3.5 py-2 text-xs font-semibold text-red-600">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -361,9 +485,13 @@ function IconAction({
 
 function MobileCollectorCard({
   collector,
+  canLoginAs,
+  onView,
   onEdit,
 }: {
   collector: CollectorRecord;
+  canLoginAs: boolean;
+  onView: () => void;
   onEdit: () => void;
 }) {
   return (
@@ -376,7 +504,13 @@ function MobileCollectorCard({
               <p className="truncate font-bold text-auth-text">{collector.fullName}</p>
               <p className="mt-0.5 text-xs font-semibold text-auth-muted">{collector.collectorNo}</p>
             </div>
-            <RowActions onEdit={onEdit} />
+            <RowActions
+              collectorId={collector.id}
+              hasLogin={collector.hasLogin}
+              canLoginAs={canLoginAs}
+              onView={onView}
+              onEdit={onEdit}
+            />
           </div>
           <p className="mt-2 text-sm text-auth-muted">{collector.mobile}</p>
           <p className="mt-1 text-sm text-auth-muted">{collector.area}</p>

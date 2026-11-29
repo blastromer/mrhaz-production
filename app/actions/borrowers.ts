@@ -70,11 +70,15 @@ async function nextAccountNo(
   return `BR-${String(max + 1).padStart(4, "0")}`;
 }
 
-function revalidateBorrowerPaths() {
+function revalidateBorrowerPaths(borrowerId?: string) {
   revalidatePath("/new-renewal");
   revalidatePath("/borrowers");
   revalidatePath("/accounts");
   revalidatePath("/collections");
+  if (borrowerId) {
+    revalidatePath(`/accounts/${borrowerId}`);
+    revalidatePath(`/accounts/${borrowerId}/edit`);
+  }
 }
 
 export async function createBorrower(
@@ -269,7 +273,7 @@ export async function saveBorrower(input: SaveBorrowerInput): Promise<BorrowerAc
 
   if (error) return { error: error.message };
 
-  revalidateBorrowerPaths();
+  revalidateBorrowerPaths(borrowerId);
   return {
     error: null,
     borrowerId,

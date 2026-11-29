@@ -32,6 +32,9 @@ export type CollectorRecord = {
   totalCollected: number;
   status: CollectorStatus;
   avatarColor: string;
+  /** Linked auth profile for collector login, if provisioned. */
+  profileId: string | null;
+  hasLogin: boolean;
 };
 
 export type BorrowerLoanStatus = "With Loan" | "No Loan";
@@ -71,6 +74,7 @@ export type BorrowerAccountItem = {
   outstanding: number;
   totalPayable: number | null;
   incomeAmount: number | null;
+  termWeeks: number;
   termMonths: number;
   isRenewed: boolean;
   isLatest: boolean;
@@ -78,6 +82,7 @@ export type BorrowerAccountItem = {
   cycleLabel: string;
   status: AccountHealth;
   releaseDate: string;
+  releaseDateIso: string;
   dueDate: string;
 };
 
