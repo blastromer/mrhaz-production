@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, X } from "lucide-react";
+import { KeyRound, Loader2, X } from "lucide-react";
 import { saveCollector } from "@/app/actions/collectors";
 import {
   COLLECTION_DAYS,
@@ -12,10 +12,15 @@ import {
 
 type Props = {
   collector: CollectorRecord;
+  canSetLogin?: boolean;
   onClose: () => void;
 };
 
-export function CollectorEditModal({ collector, onClose }: Props) {
+export function CollectorEditModal({
+  collector,
+  canSetLogin = false,
+  onClose,
+}: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +32,10 @@ export function CollectorEditModal({ collector, onClose }: Props) {
     collector.collectionDay ?? "",
   );
   const [isActive, setIsActive] = useState(collector.status === "Active");
+  const [loginEmail, setLoginEmail] = useState(
+    collector.email !== "—" ? collector.email : "",
+  );
+  const [loginPassword, setLoginPassword] = useState("");
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -52,6 +61,8 @@ export function CollectorEditModal({ collector, onClose }: Props) {
         area,
         collectionDay,
         isActive,
+        loginEmail: canSetLogin ? loginEmail : undefined,
+        loginPassword: canSetLogin ? loginPassword : undefined,
       });
       if (result.error) {
         setError(result.error);
@@ -73,7 +84,7 @@ export function CollectorEditModal({ collector, onClose }: Props) {
       }}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-[28px] bg-white shadow-xl ring-1 ring-[#E4EEE8]"
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-[28px] bg-white shadow-xl ring-1 ring-[#E4EEE8]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-[#EEF3EF] px-5 py-4 sm:px-6">
@@ -100,7 +111,7 @@ export function CollectorEditModal({ collector, onClose }: Props) {
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-5 sm:px-6">
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
           <label className="block">
             <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
               Full name
@@ -185,6 +196,54 @@ export function CollectorEditModal({ collector, onClose }: Props) {
               </select>
             </label>
           </div>
+
+          {canSetLogin ? (
+            <div className="space-y-3 rounded-2xl bg-[#F7FBF8] p-4 ring-1 ring-[#E4EEE8]">
+              <div className="flex items-start gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#E8F8EC] text-brand-800">
+                  <KeyRound className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-auth-text">Login credentials</p>
+                  <p className="mt-0.5 text-xs text-auth-muted">
+                    Super Admin only. Set a temporary email and password so this collector can
+                    sign in. Leave blank to keep the current login unchanged.
+                  </p>
+                  <p className="mt-2 text-xs font-bold text-auth-muted">
+                    {collector.hasLogin ? "Login linked" : "No login linked yet"}
+                  </p>
+                </div>
+              </div>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
+                  Temporary login email
+                </span>
+                <input
+                  type="email"
+                  value={loginEmail}
+                  onChange={(event) => setLoginEmail(event.target.value)}
+                  placeholder="collector@mrhaz.local"
+                  autoComplete="off"
+                  className="h-11 w-full rounded-xl border border-[#DCE6E0] bg-white px-3 text-sm font-semibold text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
+                  Temporary password
+                </span>
+                <input
+                  type="text"
+                  value={loginPassword}
+                  onChange={(event) => setLoginPassword(event.target.value)}
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  className="h-11 w-full rounded-xl border border-[#DCE6E0] bg-white px-3 text-sm font-semibold text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600"
+                />
+              </label>
+            </div>
+          ) : null}
 
           {error ? (
             <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">

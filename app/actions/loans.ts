@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/auth/get-current-profile";
 import type { AppRoleCode } from "@/lib/auth/profile";
 import {
+  addWeeksToDate,
   avatarColorFromId,
   type LoanDbStatus,
   type LoanEditData,
@@ -179,7 +180,7 @@ export async function saveLoanEdit(input: SaveLoanEditInput): Promise<LoanAction
   const supabase = await createClient();
   const { data: loan, error: loanError } = await supabase
     .from("loans")
-    .select("id, principal, total_payable, term_weeks")
+    .select("id, borrower_id, principal, total_payable, term_weeks")
     .eq("id", loanId)
     .maybeSingle();
 
@@ -225,8 +226,111 @@ export async function saveLoanEdit(input: SaveLoanEditInput): Promise<LoanAction
   revalidatePath("/loans");
   revalidatePath("/accounts");
   revalidatePath("/collections");
+  if (loan.borrower_id) {
+    revalidatePath(`/accounts/${loan.borrower_id}`);
+    revalidatePath(`/accounts/${loan.borrower_id}/edit`);
+    revalidatePath(`/accounts/${loan.borrower_id}/edit/${loanId}`);
+  }
 
   return { error: null, success: "Loan updated." };
+}
+
+export type UpdateLoanAccountDetailsInput = {
+  loanId: string;
+  weeklyDue: number;
+  releaseDate: string;
+  termWeeks?: number;
+};
+
+export async function updateLoanAccountDetails(
+  input: UpdateLoanAccountDetailsInput,
+): Promise<LoanActionResult> {
+  const auth = await assertCanEditLending();
+  if (!auth.ok) return { error: auth.error };
+
+  const loanId = String(input.loanId ?? "").trim();
+  if (!loanId) return { error: "Loan id is required." };
+
+  const weeklyDue = Number(input.weeklyDue);
+  const releaseDate = String(input.releaseDate ?? "").trim();
+  const termWeeksInput = input.termWeeks == null ? null : Number(input.termWeeks);
+
+  if (!Number.isFinite(weeklyDue) || weeklyDue <= 0) {
+    return { error: "Weekly due must be greater than zero." };
+  }
+  if (releaseDate && !isIsoDate(releaseDate)) {
+    return { error: "Release date must be a valid date." };
+  }
+  if (
+    termWeeksInput != null &&
+    (!Number.isInteger(termWeeksInput) || termWeeksInput < 1 || termWeeksInput > 52)
+  ) {
+    return { error: "Term weeks must be between 1 and 52." };
+  }
+
+  const supabase = await createClient();
+  const { data: loan, error: loanError } = await supabase
+    .from("loans")
+    .select("id, borrower_id, principal, term_weeks, outstanding, total_payable")
+    .eq("id", loanId)
+    .maybeSingle();
+
+  if (loanError) return { error: loanError.message };
+  if (!loan) return { error: "Loan not found." };
+
+  const termWeeks = termWeeksInput ?? Number(loan.term_weeks ?? 12);
+  const principal = Number(loan.principal ?? 0);
+  const totalPayable = Math.round(weeklyDue * termWeeks * 100) / 100;
+  const incomeAmount = Math.max(0, Math.round((totalPayable - principal) * 100) / 100);
+
+  const { data: paidRows, error: paidError } = await supabase
+    .from("loan_payments")
+    .select("amount, paid_on")
+    .eq("loan_id", loanId)
+    .not("paid_on", "is", null);
+
+  if (paidError) return { error: paidError.message };
+
+  const paidTotal = (paidRows ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+  const outstanding = Math.max(0, Math.round((totalPayable - paidTotal) * 100) / 100);
+  const dueDate = releaseDate ? addWeeksToDate(releaseDate, termWeeks) : null;
+
+  const loanPatch: Record<string, unknown> = {
+    weekly_due: weeklyDue,
+    term_weeks: termWeeks,
+    release_date: releaseDate || null,
+    due_date: dueDate,
+    total_payable: totalPayable,
+    income_amount: incomeAmount,
+    outstanding,
+  };
+  if (outstanding <= 0.009) loanPatch.status = "completed";
+
+  const { error: updateError } = await supabase
+    .from("loans")
+    .update(loanPatch)
+    .eq("id", loanId);
+
+  if (updateError) return { error: updateError.message };
+
+  // Keep unpaid schedule amounts aligned with the new weekly due.
+  const { error: unpaidError } = await supabase
+    .from("loan_payments")
+    .update({ amount: weeklyDue })
+    .eq("loan_id", loanId)
+    .is("paid_on", null);
+
+  if (unpaidError) return { error: unpaidError.message };
+
+  revalidatePath("/loans");
+  revalidatePath("/accounts");
+  revalidatePath("/collections");
+  if (loan.borrower_id) {
+    revalidatePath(`/accounts/${loan.borrower_id}`);
+    revalidatePath(`/accounts/${loan.borrower_id}/edit`);
+  }
+
+  return { error: null, success: "Account details updated." };
 }
 
 export type CreateLoanAccountInput = {
@@ -357,6 +461,8 @@ export async function createLoanAccount(
 
     if (!error) {
       revalidatePath("/accounts");
+      revalidatePath(`/accounts/${borrowerId}`);
+      revalidatePath(`/accounts/${borrowerId}/edit`);
       revalidatePath("/loans");
       revalidatePath("/collections");
       revalidatePath("/borrowers");

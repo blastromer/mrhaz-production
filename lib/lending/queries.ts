@@ -37,7 +37,9 @@ export async function getCollectors(): Promise<CollectorRecord[]> {
     await Promise.all([
       supabase
         .from("collectors")
-        .select("id, collector_no, full_name, phone, email, area, collection_day, is_active")
+        .select(
+          "id, collector_no, full_name, phone, email, area, collection_day, is_active, profile_id",
+        )
         .order("collector_no", { ascending: true }),
       supabase.from("borrowers").select("id, collector_id"),
       supabase.from("loans").select("id, collector_id, status"),
@@ -94,6 +96,8 @@ export async function getCollectors(): Promise<CollectorRecord[]> {
     totalCollected: collectedByCollector.get(row.id) ?? 0,
     status: row.is_active ? "Active" : "Inactive",
     avatarColor: avatarColorFromId(row.id),
+    profileId: row.profile_id ?? null,
+    hasLogin: Boolean(row.profile_id),
   }));
 }
 
@@ -254,7 +258,7 @@ export async function getBorrowerAccountGroups(): Promise<BorrowerAccountGroup[]
     supabase
       .from("loans")
       .select(
-        "id, loan_no, borrower_id, cycle_no, principal, weekly_due, outstanding, total_payable, income_amount, status, release_date, due_date",
+        "id, loan_no, borrower_id, cycle_no, principal, weekly_due, outstanding, total_payable, income_amount, term_weeks, term_months, status, release_date, due_date",
       )
       .order("cycle_no", { ascending: true }),
   ]);
@@ -276,7 +280,8 @@ export async function getBorrowerAccountGroups(): Promise<BorrowerAccountGroup[]
       outstanding: Number(loan.outstanding ?? 0),
       totalPayable: loan.total_payable == null ? null : Number(loan.total_payable),
       incomeAmount: loan.income_amount == null ? null : Number(loan.income_amount),
-      termMonths: 3,
+      termWeeks: Number(loan.term_weeks ?? 12),
+      termMonths: Number(loan.term_months ?? 3),
       isRenewed,
       isLatest: false,
       renewalLabel:
@@ -287,6 +292,7 @@ export async function getBorrowerAccountGroups(): Promise<BorrowerAccountGroup[]
           : `Cycle ${cycleNo} · Latest renewal`,
       status: mapAccountHealth(loan.status),
       releaseDate: formatDisplayDate(loan.release_date),
+      releaseDateIso: loan.release_date ?? "",
       dueDate: formatDisplayDate(loan.due_date),
     };
 
@@ -353,6 +359,24 @@ export async function getBorrowerAccountGroups(): Promise<BorrowerAccountGroup[]
       accounts,
     };
   });
+}
+
+export async function getBorrowerAccountGroup(
+  borrowerId: string,
+): Promise<BorrowerAccountGroup | null> {
+  const id = String(borrowerId ?? "").trim();
+  if (!id) return null;
+  const groups = await getBorrowerAccountGroups();
+  return groups.find((group) => group.id === id) ?? null;
+}
+
+export async function getBorrower(
+  borrowerId: string,
+): Promise<BorrowerRecord | null> {
+  const id = String(borrowerId ?? "").trim();
+  if (!id) return null;
+  const borrowers = await getBorrowers();
+  return borrowers.find((borrower) => borrower.id === id) ?? null;
 }
 
 export async function getLoans(): Promise<LoanRecord[]> {

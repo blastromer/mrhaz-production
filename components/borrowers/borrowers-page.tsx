@@ -345,49 +345,62 @@ export function BorrowersPage({
               </button>
 
               <div className="relative" ref={addMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setAddOpen((open) => !open)}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#19A84A_0%,#0A7A3B_100%)] px-4 text-sm font-bold text-white shadow-[0_10px_20px_-12px_rgba(8,122,58,0.8)] sm:w-auto"
-                  aria-haspopup="menu"
-                  aria-expanded={addOpen}
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Borrower
-                  <ChevronDown className="h-4 w-4 opacity-90" />
-                </button>
+                {createOptions.canCreateLoan ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAddOpen((open) => !open)}
+                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#19A84A_0%,#0A7A3B_100%)] px-4 text-sm font-bold text-white shadow-[0_10px_20px_-12px_rgba(8,122,58,0.8)] sm:w-auto"
+                      aria-haspopup="menu"
+                      aria-expanded={addOpen}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Borrower
+                      <ChevronDown className="h-4 w-4 opacity-90" />
+                    </button>
 
-                {addOpen ? (
-                  <div
-                    role="menu"
-                    className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
+                    {addOpen ? (
+                      <div
+                        role="menu"
+                        className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
+                          onClick={() => {
+                            setAddOpen(false);
+                            setModal("profile");
+                          }}
+                        >
+                          <UserPlus className="h-4 w-4 text-brand-800" />
+                          New Borrower Profile
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
+                          onClick={() => {
+                            setAddOpen(false);
+                            setModal("with-loan");
+                          }}
+                        >
+                          <Plus className="h-4 w-4 text-brand-800" />
+                          Borrower with New Loan
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setModal("profile")}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#19A84A_0%,#0A7A3B_100%)] px-4 text-sm font-bold text-white shadow-[0_10px_20px_-12px_rgba(8,122,58,0.8)] sm:w-auto"
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
-                      onClick={() => {
-                        setAddOpen(false);
-                        setModal("profile");
-                      }}
-                    >
-                      <UserPlus className="h-4 w-4 text-brand-800" />
-                      New Borrower Profile
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-auth-text hover:bg-[#F7FBF8]"
-                      onClick={() => {
-                        setAddOpen(false);
-                        setModal("with-loan");
-                      }}
-                    >
-                      <Plus className="h-4 w-4 text-brand-800" />
-                      Borrower with New Loan
-                    </button>
-                  </div>
-                ) : null}
+                    <Plus className="h-4 w-4" />
+                    Add Borrower
+                  </button>
+                )}
               </div>
             </div>
           </div>
