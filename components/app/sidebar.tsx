@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { APP_NAV } from "@/components/app/nav";
 import { NavIcon } from "@/components/app/nav-icons";
-import type { AppRoleCode } from "@/lib/auth/profile";
+import { homePathForRole, type AppRoleCode } from "@/lib/auth/profile";
 
 const COLLECTOR_HREFS = new Set(["/borrowers", "/collections"]);
 
@@ -21,7 +21,7 @@ export function Sidebar({
     roleCode === "collector"
       ? APP_NAV.filter((item) => COLLECTOR_HREFS.has(item.href))
       : APP_NAV;
-  const homeHref = roleCode === "collector" ? "/collections" : "/dashboard";
+  const homeHref = homePathForRole(roleCode);
 
   return (
     <aside className="flex h-full w-[min(100vw,16.25rem)] flex-col bg-[linear-gradient(180deg,#05572C_0%,#03452A_100%)] text-white sm:w-[260px]">

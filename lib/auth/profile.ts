@@ -36,3 +36,9 @@ export function firstNameFromProfile(profile: CurrentProfile) {
   const first = profile.fullName.trim().split(/\s+/)[0];
   return first || "there";
 }
+
+/** Default landing path after login / logo home for each role. */
+export function homePathForRole(roleCode: AppRoleCode | null | undefined) {
+  if (roleCode === "collector") return "/collections";
+  return "/dashboard";
+}

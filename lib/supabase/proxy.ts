@@ -69,8 +69,12 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isAuthenticated && isAuthRoute) {
+    // Send signed-in users into the app. Role-specific home (e.g. collectors →
+    // /collections) is resolved by requireAdminProfile / signIn — do not keep
+    // query params like ?error=unauthorized or they loop forever.
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
+    url.search = "";
     const redirectResponse = NextResponse.redirect(url);
     supabaseResponse.cookies.getAll().forEach((cookie) => {
       redirectResponse.cookies.set(cookie.name, cookie.value);

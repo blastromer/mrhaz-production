@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { homePathForRole, type AppRoleCode } from "@/lib/auth/profile";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthActionState = {
@@ -9,6 +10,40 @@ export type AuthActionState = {
   /** True when signup created an active session (email confirm off). */
   signedIn?: boolean;
 };
+
+async function resolvePostLoginPath(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  requestedNext: string,
+) {
+  const next = requestedNext.startsWith("/") ? requestedNext : "/dashboard";
+
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId =
+    typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
+  if (!userId) return next;
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("roles(code)")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const roleRelation = profile?.roles as
+    | { code: string }
+    | { code: string }[]
+    | null
+    | undefined;
+  const role = Array.isArray(roleRelation) ? roleRelation[0] : roleRelation;
+  const roleCode = (role?.code as AppRoleCode | undefined) ?? null;
+  const home = homePathForRole(roleCode);
+
+  // Collectors should not stay on admin-only defaults like /dashboard.
+  if (roleCode === "collector" && (next === "/dashboard" || next === "/")) {
+    return home;
+  }
+
+  return next;
+}
 
 function friendlyAuthError(message: string | undefined) {
   if (!message) return "Something went wrong. Please try again.";
@@ -47,7 +82,7 @@ export async function signIn(
     return { error: friendlyAuthError(error.message) };
   }
 
-  redirect(next.startsWith("/") ? next : "/dashboard");
+  redirect(await resolvePostLoginPath(supabase, next));
 }
 
 export async function signUp(
