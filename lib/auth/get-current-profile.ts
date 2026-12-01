@@ -3,12 +3,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
   ADMIN_ROLES,
+  homePathForRole,
   type AppRoleCode,
   type CurrentProfile,
 } from "@/lib/auth/profile";
 
 export type { AppRoleCode, CurrentProfile } from "@/lib/auth/profile";
-export { firstNameFromProfile, roleLabel } from "@/lib/auth/profile";
+export { firstNameFromProfile, homePathForRole, roleLabel } from "@/lib/auth/profile";
 
 export async function getCurrentProfile(): Promise<CurrentProfile> {
   "use cache: private";
@@ -67,6 +68,11 @@ export async function getCurrentProfile(): Promise<CurrentProfile> {
 export async function requireAdminProfile() {
   const profile = await getCurrentProfile();
   if (!profile.isActive) redirect("/login");
+  // Collectors may land on admin routes after login; send them home instead of
+  // bouncing through /login?error=unauthorized (which the proxy sends back here).
+  if (profile.roleCode === "collector") {
+    redirect(homePathForRole("collector"));
+  }
   if (!profile.roleCode || !ADMIN_ROLES.has(profile.roleCode)) {
     redirect("/login?error=unauthorized");
   }
