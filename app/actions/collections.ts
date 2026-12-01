@@ -5,7 +5,12 @@ import { getCurrentProfile } from "@/lib/auth/get-current-profile";
 import type { AppRoleCode } from "@/lib/auth/profile";
 import { createClient } from "@/lib/supabase/server";
 
-const LENDING_WRITE_ROLES = new Set<AppRoleCode>(["super_admin", "admin", "manager"]);
+const LENDING_WRITE_ROLES = new Set<AppRoleCode>([
+  "super_admin",
+  "admin",
+  "manager",
+  "collector",
+]);
 
 export type CollectionActionResult = {
   error: string | null;
@@ -61,7 +66,7 @@ export async function recordCollectionPayment(
   const supabase = await createClient();
   const { data: loan, error: loanError } = await supabase
     .from("loans")
-    .select("id, principal, total_payable, status, weekly_due")
+    .select("id, principal, total_payable, status, weekly_due, collector_id")
     .eq("id", loanId)
     .maybeSingle();
 
@@ -69,6 +74,23 @@ export async function recordCollectionPayment(
   if (!loan) return { error: "Loan not found." };
   if (loan.status === "cancelled") {
     return { error: "Cancelled loans cannot receive payments." };
+  }
+
+  if (auth.profile.roleCode === "collector") {
+    const { data: linked, error: linkedError } = await supabase
+      .from("collectors")
+      .select("id")
+      .eq("profile_id", auth.profile.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (linkedError) return { error: linkedError.message };
+    if (!linked?.id) {
+      return { error: "Your profile is not linked to an active collector record." };
+    }
+    if (loan.collector_id !== linked.id) {
+      return { error: "You can only collect on loans assigned to you." };
+    }
   }
 
   const { error: upsertError } = await supabase.from("loan_payments").upsert(

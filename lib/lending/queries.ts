@@ -29,6 +29,28 @@ import { ADMIN_ROLES, type AppRoleCode } from "@/lib/auth/profile";
 /** Renewal list: nearly done loans with 1–2 weekly payments remaining. */
 const RENEWAL_MAX_PAYMENTS_LEFT = 2;
 
+async function getAuthUserId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+) {
+  const { data: claimsData } = await supabase.auth.getClaims();
+  return typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
+}
+
+async function getLinkedCollectorId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string | null,
+) {
+  if (!userId) return null;
+  const { data, error } = await supabase
+    .from("collectors")
+    .select("id")
+    .eq("profile_id", userId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
 export async function getCollectors(): Promise<CollectorRecord[]> {
   "use cache: private";
 
@@ -111,22 +133,27 @@ export async function getBorrowerCreateOptions(
   const userId =
     typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
 
-  const [{ data: collectors, error }, linkedCollector] = await Promise.all([
-    supabase
-      .from("collectors")
-      .select("id, collector_no, full_name, is_active")
-      .eq("is_active", true)
-      .order("collector_no", { ascending: true }),
-    userId
-      ? supabase
-          .from("collectors")
-          .select("id")
-          .eq("profile_id", userId)
-          .eq("is_active", true)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ]);
+  const linkedCollectorId = await getLinkedCollectorId(supabase, userId);
 
+  let collectorsQuery = supabase
+    .from("collectors")
+    .select("id, collector_no, full_name, is_active")
+    .eq("is_active", true)
+    .order("collector_no", { ascending: true });
+
+  if (viewerRoleCode === "collector") {
+    if (!linkedCollectorId) {
+      return {
+        collectors: [],
+        linkedCollectorId: null,
+        viewerIsCollector: true,
+        canCreateLoan: false,
+      };
+    }
+    collectorsQuery = collectorsQuery.eq("id", linkedCollectorId);
+  }
+
+  const { data: collectors, error } = await collectorsQuery;
   if (error) throw new Error(error.message);
 
   const canCreateLoan = Boolean(
@@ -140,23 +167,41 @@ export async function getBorrowerCreateOptions(
       collectorNo: row.collector_no,
       fullName: row.full_name,
     })),
-    linkedCollectorId: linkedCollector.data?.id ?? null,
+    linkedCollectorId,
     viewerIsCollector: viewerRoleCode === "collector",
     canCreateLoan,
   };
 }
 
-export async function getBorrowers(): Promise<BorrowerRecord[]> {
+export async function getBorrowers(
+  viewerRoleCode: AppRoleCode | null = null,
+): Promise<BorrowerRecord[]> {
   "use cache: private";
 
   const supabase = await createClient();
+  const userId = await getAuthUserId(supabase);
+  const linkedCollectorId =
+    viewerRoleCode === "collector"
+      ? await getLinkedCollectorId(supabase, userId)
+      : null;
+
+  if (viewerRoleCode === "collector" && !linkedCollectorId) {
+    return [];
+  }
+
+  let borrowersQuery = supabase
+    .from("borrowers")
+    .select(
+      "id, account_no, first_name, middle_name, last_name, full_name, phone, address, area, status, collector_id, collectors(full_name)",
+    )
+    .order("account_no", { ascending: true });
+
+  if (linkedCollectorId) {
+    borrowersQuery = borrowersQuery.eq("collector_id", linkedCollectorId);
+  }
+
   const [{ data: borrowers, error }, { data: loans }] = await Promise.all([
-    supabase
-      .from("borrowers")
-      .select(
-        "id, account_no, first_name, middle_name, last_name, full_name, phone, address, area, status, collector_id, collectors(full_name)",
-      )
-      .order("account_no", { ascending: true }),
+    borrowersQuery,
     supabase.from("loans").select("borrower_id, outstanding, status"),
   ]);
 
@@ -490,25 +535,44 @@ function todayIsoLocal() {
   return `${year}-${month}-${day}`;
 }
 
-export async function getCollectionBoard(): Promise<CollectionBoard> {
+export async function getCollectionBoard(
+  viewerRoleCode: AppRoleCode | null = null,
+): Promise<CollectionBoard> {
   "use cache: private";
 
   const supabase = await createClient();
   const todayIso = todayIsoLocal();
+  const userId = await getAuthUserId(supabase);
+  const linkedCollectorId =
+    viewerRoleCode === "collector"
+      ? await getLinkedCollectorId(supabase, userId)
+      : null;
+
+  if (viewerRoleCode === "collector" && !linkedCollectorId) {
+    return { collectors: [], loans: [], todayIso };
+  }
+
+  let collectorsQuery = supabase
+    .from("collectors")
+    .select("id, collector_no, full_name, area, is_active")
+    .order("collector_no", { ascending: true });
+  let loansQuery = supabase
+    .from("loans")
+    .select(
+      "id, loan_no, principal, weekly_due, term_weeks, outstanding, status, collector_id, borrowers(account_no, full_name), collectors(id, full_name)",
+    )
+    .not("status", "in", "(completed,cancelled)")
+    .order("loan_no", { ascending: true });
+
+  if (linkedCollectorId) {
+    collectorsQuery = collectorsQuery.eq("id", linkedCollectorId);
+    loansQuery = loansQuery.eq("collector_id", linkedCollectorId);
+  }
 
   const [{ data: collectors, error: collectorsError }, { data: loans, error: loansError }, { data: payments }] =
     await Promise.all([
-      supabase
-        .from("collectors")
-        .select("id, collector_no, full_name, area, is_active")
-        .order("collector_no", { ascending: true }),
-      supabase
-        .from("loans")
-        .select(
-          "id, loan_no, principal, weekly_due, term_weeks, outstanding, status, collector_id, borrowers(account_no, full_name), collectors(id, full_name)",
-        )
-        .not("status", "in", "(completed,cancelled)")
-        .order("loan_no", { ascending: true }),
+      collectorsQuery,
+      loansQuery,
       supabase.from("loan_payments").select("loan_id, week_no, amount, paid_on"),
     ]);
 

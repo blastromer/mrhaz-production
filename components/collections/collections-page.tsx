@@ -43,12 +43,19 @@ type CollectTarget = {
   notes: string;
 };
 
-export function CollectionsPage({ board }: { board: CollectionBoard }) {
+export function CollectionsPage({
+  board,
+  viewerIsCollector = false,
+}: {
+  board: CollectionBoard;
+  viewerIsCollector?: boolean;
+}) {
   const router = useRouter();
   const [collectorId, setCollectorId] = useState(board.collectors[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const [showCollected, setShowCollected] = useState(false);
   const [collecting, setCollecting] = useState<CollectTarget | null>(null);
+  const showCollectorPicker = !viewerIsCollector && board.collectors.length > 1;
 
   useEffect(() => {
     if (!board.collectors.some((collector) => collector.id === collectorId)) {
@@ -91,8 +98,12 @@ export function CollectionsPage({ board }: { board: CollectionBoard }) {
     <div className="space-y-4 sm:space-y-5">
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
         <StatCard
-          label="Collectors on route"
-          value={String(board.collectors.length)}
+          label={viewerIsCollector ? "Active loans" : "Collectors on route"}
+          value={String(
+            viewerIsCollector
+              ? selectedCollector?.activeLoans ?? 0
+              : board.collectors.length,
+          )}
           icon={<Users className="h-5 w-5" />}
           accent="teal"
         />
@@ -120,9 +131,13 @@ export function CollectionsPage({ board }: { board: CollectionBoard }) {
         <div className="border-b border-[#E4EEE8] p-4 sm:p-5">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-base font-extrabold text-auth-text">Collection by collector</h2>
+              <h2 className="text-base font-extrabold text-auth-text">
+                {viewerIsCollector ? "My collections" : "Collection by collector"}
+              </h2>
               <p className="text-sm text-auth-muted">
-                Pick a collector, then post weekly payments for their active loans.
+                {viewerIsCollector
+                  ? "Post weekly payments for your assigned active loans."
+                  : "Pick a collector, then post weekly payments for their active loans."}
               </p>
             </div>
             {selectedCollector ? (
@@ -134,9 +149,11 @@ export function CollectionsPage({ board }: { board: CollectionBoard }) {
 
           {board.collectors.length === 0 ? (
             <p className="mt-4 rounded-2xl bg-[#F7FBF8] px-4 py-6 text-center text-sm text-auth-muted">
-              No active collectors yet. Add one from the Collectors page.
+              {viewerIsCollector
+                ? "No collector profile is linked to your login yet."
+                : "No active collectors yet. Add one from the Collectors page."}
             </p>
-          ) : (
+          ) : showCollectorPicker ? (
             <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
               {board.collectors.map((collector) => (
                 <CollectorChip
@@ -150,7 +167,11 @@ export function CollectionsPage({ board }: { board: CollectionBoard }) {
                 />
               ))}
             </div>
-          )}
+          ) : selectedCollector ? (
+            <div className="mt-4">
+              <CollectorChip collector={selectedCollector} active onClick={() => undefined} />
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-3 border-b border-[#E4EEE8] p-4 sm:flex-row sm:flex-wrap sm:items-center sm:p-5">

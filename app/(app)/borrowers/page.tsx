@@ -6,7 +6,7 @@ import { getBorrowerCreateOptions, getBorrowers } from "@/lib/lending/queries";
 async function BorrowersContent() {
   const profile = await getCurrentProfile();
   const [borrowers, createOptions] = await Promise.all([
-    getBorrowers(),
+    getBorrowers(profile.roleCode),
     getBorrowerCreateOptions(profile.roleCode),
   ]);
   return <BorrowersPage borrowers={borrowers} createOptions={createOptions} />;
