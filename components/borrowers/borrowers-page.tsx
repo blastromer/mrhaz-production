@@ -274,21 +274,23 @@ export function BorrowersPage({
             </label>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <select
-                value={collectorFilter}
-                onChange={(event) => {
-                  setCollectorFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="h-11 min-w-[10.5rem] rounded-full border border-[#DCE6E0] bg-white px-4 text-sm font-semibold text-auth-text outline-none focus:border-brand-600"
-              >
-                <option value="all">All Collectors</option>
-                {collectors.map((collector) => (
-                  <option key={collector} value={collector}>
-                    {collector}
-                  </option>
-                ))}
-              </select>
+              {!createOptions.viewerIsCollector ? (
+                <select
+                  value={collectorFilter}
+                  onChange={(event) => {
+                    setCollectorFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  className="h-11 min-w-[10.5rem] rounded-full border border-[#DCE6E0] bg-white px-4 text-sm font-semibold text-auth-text outline-none focus:border-brand-600"
+                >
+                  <option value="all">All Collectors</option>
+                  {collectors.map((collector) => (
+                    <option key={collector} value={collector}>
+                      {collector}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
 
               <select
                 value={loanFilter}
