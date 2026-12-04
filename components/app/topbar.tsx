@@ -3,7 +3,9 @@
 import Image from "next/image";
 import { Bell, Menu, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { LogoutButton } from "@/components/app/logout-button";
 import { pageMeta } from "@/components/app/nav";
+import { usePageSearch } from "@/components/app/page-search";
 import { roleLabel, type CurrentProfile } from "@/lib/auth/profile";
 
 type TopbarProps = {
@@ -74,6 +76,7 @@ export function Topbar({ profile, onOpenMenu }: TopbarProps) {
               <p className="truncate text-xs text-auth-muted">{roleLabel(profile.roleCode)}</p>
             </div>
           </div>
+          <LogoutButton />
         </div>
       </div>
 
@@ -85,12 +88,16 @@ export function Topbar({ profile, onOpenMenu }: TopbarProps) {
 }
 
 function SearchField({ placeholder }: { placeholder: string }) {
+  const { query, setQuery } = usePageSearch();
+
   return (
     <label className="relative block w-full">
       <span className="sr-only">Search</span>
       <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
       <input
         type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
         placeholder={placeholder}
         className="h-10 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)] sm:h-11"
       />

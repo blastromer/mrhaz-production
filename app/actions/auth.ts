@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { clearImpersonatorSession } from "@/lib/auth/impersonation";
 import { homePathForRole, type AppRoleCode } from "@/lib/auth/profile";
 import { createClient } from "@/lib/supabase/server";
 
@@ -148,5 +149,6 @@ export async function signUp(
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  await clearImpersonatorSession();
   redirect("/login");
 }

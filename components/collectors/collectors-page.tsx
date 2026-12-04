@@ -10,12 +10,12 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   UserCheck,
   Users,
   Wallet,
 } from "lucide-react";
 import { loginAsCollector } from "@/app/actions/collectors";
+import { usePageSearch } from "@/components/app/page-search";
 import { CollectorCreateModal } from "@/components/collectors/collector-create-modal";
 import { CollectorEditModal } from "@/components/collectors/collector-edit-modal";
 import { CollectorViewModal } from "@/components/collectors/collector-view-modal";
@@ -54,7 +54,7 @@ export function CollectorsPage({
   canLoginAs?: boolean;
 }) {
   const summary = useMemo(() => summarizeCollectors(collectors), [collectors]);
-  const [query, setQuery] = useState("");
+  const { query, setQuery } = usePageSearch();
   const [statusFilter, setStatusFilter] = useState<"all" | CollectorStatus>("all");
   const [viewingCollector, setViewingCollector] = useState<CollectorRecord | null>(null);
   const [editingCollector, setEditingCollector] = useState<CollectorRecord | null>(null);
@@ -127,18 +127,6 @@ export function CollectorsPage({
         </div>
 
         <div className="flex flex-col gap-3 border-b border-[#E4EEE8] p-4 sm:flex-row sm:flex-wrap sm:items-center sm:p-5">
-          <label className="relative min-w-0 flex-1">
-            <span className="sr-only">Search collectors</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, mobile, area, or collector no..."
-              className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-            />
-          </label>
-
           <select
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value as "all" | CollectorStatus)}

@@ -15,13 +15,14 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
   Users,
   Wallet,
   X,
 } from "lucide-react";
 import { deleteLoanAccount } from "@/app/actions/loans";
+import { MobileCollapsibleStats } from "@/components/app/mobile-collapsible-stats";
+import { usePageSearch } from "@/components/app/page-search";
 import { AddAccountModal } from "@/components/accounts/add-account-modal";
 import { LoanEditModal } from "@/components/loans/loan-edit-modal";
 import { LoanPaymentsViewModal } from "@/components/loans/loan-payments-view-modal";
@@ -77,7 +78,7 @@ export function AccountsPage({ groups }: { groups: BorrowerAccountGroup[] }) {
   );
 
   const [tab, setTab] = useState<TabKey>("all");
-  const [query, setQuery] = useState("");
+  const { query, setQuery } = usePageSearch();
   const [collectorFilter, setCollectorFilter] = useState("all");
   const [healthFilter, setHealthFilter] = useState<"all" | AccountHealth>("all");
   const [page, setPage] = useState(1);
@@ -87,6 +88,10 @@ export function AccountsPage({ groups }: { groups: BorrowerAccountGroup[] }) {
   const [editingLoanId, setEditingLoanId] = useState<string | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
   const [addBorrowerId, setAddBorrowerId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -145,7 +150,7 @@ export function AccountsPage({ groups }: { groups: BorrowerAccountGroup[] }) {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5 sm:gap-4">
+      <MobileCollapsibleStats className="grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
         <StatCard
           label="Borrowers"
           value={String(summary.borrowers)}
@@ -177,7 +182,7 @@ export function AccountsPage({ groups }: { groups: BorrowerAccountGroup[] }) {
           icon={<AlertTriangle className="h-5 w-5" />}
           accent="red"
         />
-      </section>
+      </MobileCollapsibleStats>
 
       <section className="overflow-hidden rounded-[22px] bg-white shadow-sm ring-1 ring-[#E4EEE8] sm:rounded-[28px]">
         <div className="space-y-4 border-b border-[#E4EEE8] p-4 sm:p-5">
@@ -242,23 +247,7 @@ export function AccountsPage({ groups }: { groups: BorrowerAccountGroup[] }) {
             </button>
           </div>
 
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Search borrowers</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search borrower, account no., or loan no..."
-                className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-              />
-            </label>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <select
                 value={collectorFilter}
                 onChange={(event) => {
@@ -299,7 +288,6 @@ export function AccountsPage({ groups }: { groups: BorrowerAccountGroup[] }) {
                 <RefreshCw className="h-4 w-4" />
                 Reset
               </button>
-            </div>
           </div>
         </div>
 

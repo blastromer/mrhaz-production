@@ -5,21 +5,26 @@ import { useRouter } from "next/navigation";
 import {
   Banknote,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   HandCoins,
   Loader2,
   RefreshCw,
-  Search,
   Users,
   Wallet,
   X,
 } from "lucide-react";
 import { recordCollectionPayment } from "@/app/actions/collections";
+import { MobileCollapsibleStats } from "@/components/app/mobile-collapsible-stats";
+import { usePageSearch } from "@/components/app/page-search";
 import type {
   CollectionBoard,
   CollectionCollectorTab,
   CollectionLoanItem,
   LoanStatus,
 } from "@/lib/lending/types";
+
+const PAGE_SIZE = 10;
 
 const pesos = new Intl.NumberFormat("en-PH", {
   style: "currency",
@@ -52,8 +57,9 @@ export function CollectionsPage({
 }) {
   const router = useRouter();
   const [collectorId, setCollectorId] = useState(board.collectors[0]?.id ?? "");
-  const [query, setQuery] = useState("");
+  const { query, setQuery } = usePageSearch();
   const [showCollected, setShowCollected] = useState(false);
+  const [page, setPage] = useState(1);
   const [collecting, setCollecting] = useState<CollectTarget | null>(null);
   const showCollectorPicker = !viewerIsCollector && board.collectors.length > 1;
 
@@ -82,6 +88,16 @@ export function CollectionsPage({
 
   const dueLoans = collectorLoans.filter((loan) => loan.nextWeekNo !== null);
   const dueAmount = dueLoans.reduce((sum, loan) => sum + loan.weeklyDue, 0);
+  const totalPages = Math.max(1, Math.ceil(collectorLoans.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = collectorLoans.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const rangeStart = collectorLoans.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(currentPage * PAGE_SIZE, collectorLoans.length);
+  const pageButtons = buildPageButtons(currentPage, totalPages);
+
+  useEffect(() => {
+    setPage(1);
+  }, [collectorId, query, showCollected]);
 
   function openCollect(loan: CollectionLoanItem) {
     if (!loan.nextWeekNo) return;
@@ -96,7 +112,7 @@ export function CollectionsPage({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
+      <MobileCollapsibleStats className="grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label={viewerIsCollector ? "Active loans" : "Collectors on route"}
           value={String(
@@ -125,7 +141,7 @@ export function CollectionsPage({
           icon={<Banknote className="h-5 w-5" />}
           accent="amber"
         />
-      </section>
+      </MobileCollapsibleStats>
 
       <section className="overflow-hidden rounded-[22px] bg-white shadow-sm ring-1 ring-[#E4EEE8] sm:rounded-[28px]">
         <div className="border-b border-[#E4EEE8] p-4 sm:p-5">
@@ -175,17 +191,6 @@ export function CollectionsPage({
         </div>
 
         <div className="flex flex-col gap-3 border-b border-[#E4EEE8] p-4 sm:flex-row sm:flex-wrap sm:items-center sm:p-5">
-          <label className="relative min-w-0 flex-1">
-            <span className="sr-only">Search loans</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search borrower, account, or loan no..."
-              className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-            />
-          </label>
           <label className="inline-flex items-center gap-2 rounded-full border border-[#DCE6E0] bg-white px-3 py-2 text-sm font-semibold text-auth-text">
             <input
               type="checkbox"
@@ -210,12 +215,12 @@ export function CollectionsPage({
         </div>
 
         <div className="divide-y divide-[#EEF3EF] xl:hidden">
-          {collectorLoans.length === 0 ? (
+          {pageRows.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-auth-muted">
               No loans to collect for this collector.
             </p>
           ) : (
-            collectorLoans.map((loan) => (
+            pageRows.map((loan) => (
               <MobileCollectionCard key={loan.id} loan={loan} onCollect={() => openCollect(loan)} />
             ))
           )}
@@ -236,14 +241,14 @@ export function CollectionsPage({
               </tr>
             </thead>
             <tbody>
-              {collectorLoans.length === 0 ? (
+              {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-auth-muted">
                     No loans to collect for this collector.
                   </td>
                 </tr>
               ) : (
-                collectorLoans.map((loan) => (
+                pageRows.map((loan) => (
                   <tr key={loan.id} className="border-t border-[#EEF3EF] hover:bg-[#FBFDFC]">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -300,18 +305,57 @@ export function CollectionsPage({
           </table>
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-[#E4EEE8] px-4 py-3 text-sm text-auth-muted sm:px-5">
-          <p>
-            Showing <span className="font-bold text-auth-text">{collectorLoans.length}</span> loan
-            {collectorLoans.length === 1 ? "" : "s"}
+        <div className="flex flex-col gap-3 border-t border-[#E4EEE8] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="text-sm text-auth-muted">
+            Showing{" "}
+            <span className="font-semibold text-auth-text">
+              {rangeStart} to {rangeEnd}
+            </span>{" "}
+            of <span className="font-semibold text-auth-text">{collectorLoans.length}</span> loans
             {dueLoans.length > 0 ? (
               <>
                 {" "}
-                · due{" "}
-                <span className="font-bold text-auth-text">{pesos.format(dueAmount)}</span>
+                · due <span className="font-semibold text-auth-text">{pesos.format(dueAmount)}</span>
               </>
             ) : null}
           </p>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <PagerButton
+              label="Previous page"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </PagerButton>
+            {pageButtons.map((item, index) =>
+              item === "…" ? (
+                <span key={`ellipsis-${index}`} className="px-1 text-sm text-auth-muted">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setPage(item)}
+                  className={`inline-flex h-9 min-w-9 items-center justify-center rounded-xl px-2.5 text-sm font-bold ${
+                    item === currentPage
+                      ? "bg-brand-800 text-white"
+                      : "border border-[#DCE6E0] bg-white text-auth-text hover:bg-[#F7FBF8]"
+                  }`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
+            <PagerButton
+              label="Next page"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </PagerButton>
+          </div>
         </div>
       </section>
 
@@ -675,4 +719,45 @@ function StatCard({
       </div>
     </div>
   );
+}
+
+function PagerButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE6E0] bg-white text-auth-text hover:bg-[#F7FBF8] disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      {children}
+    </button>
+  );
+}
+
+function buildPageButtons(current: number, total: number): Array<number | "…"> {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+
+  const pages = new Set<number>([1, total, current, current - 1, current + 1, 2, total - 1]);
+  const sorted = [...pages].filter((page) => page >= 1 && page <= total).sort((a, b) => a - b);
+  const result: Array<number | "…"> = [];
+
+  for (let index = 0; index < sorted.length; index += 1) {
+    const pageNum = sorted[index];
+    const prev = sorted[index - 1];
+    if (prev && pageNum - prev > 1) result.push("…");
+    result.push(pageNum);
+  }
+
+  return result;
 }

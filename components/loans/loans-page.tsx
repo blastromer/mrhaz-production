@@ -13,9 +13,9 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   X,
 } from "lucide-react";
+import { usePageSearch } from "@/components/app/page-search";
 import type { LoanRecord, LoanStatus, LoanType } from "@/lib/lending/types";
 import { LoanEditModal } from "@/components/loans/loan-edit-modal";
 
@@ -63,7 +63,7 @@ export function LoansPage({ loans }: { loans: LoanRecord[] }) {
     [loans],
   );
   const [tab, setTab] = useState<TabKey>("all");
-  const [query, setQuery] = useState("");
+  const { query, setQuery } = usePageSearch();
   const [typeFilter, setTypeFilter] = useState<"all" | LoanType>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | LoanStatus>("all");
   const [collectorFilter, setCollectorFilter] = useState("all");
@@ -73,6 +73,10 @@ export function LoansPage({ loans }: { loans: LoanRecord[] }) {
   const [viewingLoan, setViewingLoan] = useState<LoanRecord | null>(null);
   const [editingLoanId, setEditingLoanId] = useState<string | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query]);
 
   useEffect(() => {
     if (!addOpen && !viewingLoan) return;
@@ -281,23 +285,7 @@ export function LoansPage({ loans }: { loans: LoanRecord[] }) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Filter loans</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search borrower, account or loan no..."
-                className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-              />
-            </label>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <select
                 value={typeFilter}
                 onChange={(event) => {
@@ -353,7 +341,6 @@ export function LoansPage({ loans }: { loans: LoanRecord[] }) {
                 <RefreshCw className="h-4 w-4" />
                 Reset
               </button>
-            </div>
           </div>
         </div>
 

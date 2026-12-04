@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Settings } from "lucide-react";
+import { LogoutButton } from "@/components/app/logout-button";
 import { APP_NAV } from "@/components/app/nav";
 import { NavIcon } from "@/components/app/nav-icons";
 import { homePathForRole, type AppRoleCode } from "@/lib/auth/profile";
@@ -64,8 +66,23 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="border-t border-white/10 px-5 py-4 text-xs text-white/45">
-        MR. HAZ Production
+      <div className="flex items-center gap-1 border-t border-white/10 px-3 py-3">
+        <div className="min-w-0 flex-1">
+          <LogoutButton variant="sidebar" onDone={onNavigate} />
+        </div>
+        <Link
+          href="/account"
+          aria-label="Account settings"
+          title="Account settings"
+          onClick={onNavigate}
+          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors ${
+            pathname === "/account" || pathname.startsWith("/account/")
+              ? "bg-white/15 text-white"
+              : "text-white/80 hover:bg-white/8 hover:text-white"
+          }`}
+        >
+          <Settings className="h-[18px] w-[18px]" />
+        </Link>
       </div>
     </aside>
   );
