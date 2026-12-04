@@ -51,7 +51,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/collectors") ||
     pathname.startsWith("/reports") ||
     pathname.startsWith("/finance") ||
-    pathname.startsWith("/accounting");
+    pathname.startsWith("/accounting") ||
+    pathname.startsWith("/account");
 
   if (!isAuthenticated && isProtectedRoute) {
     const url = request.nextUrl.clone();

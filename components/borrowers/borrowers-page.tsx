@@ -14,11 +14,12 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   UserPlus,
   Users,
 } from "lucide-react";
 import { saveBorrower } from "@/app/actions/borrowers";
+import { MobileCollapsibleStats } from "@/components/app/mobile-collapsible-stats";
+import { usePageSearch } from "@/components/app/page-search";
 import { AddBorrowerModal } from "@/components/borrowers/add-borrower-modal";
 import { AddBorrowerWithLoanModal } from "@/components/borrowers/add-borrower-with-loan-modal";
 import { BorrowerEditModal } from "@/components/borrowers/borrower-edit-modal";
@@ -92,7 +93,7 @@ export function BorrowersPage({
     [borrowers],
   );
   const [tab, setTab] = useState<TabKey>("all");
-  const [query, setQuery] = useState("");
+  const { query, setQuery } = usePageSearch();
   const [collectorFilter, setCollectorFilter] = useState("all");
   const [loanFilter, setLoanFilter] = useState<"all" | BorrowerLoanStatus>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | BorrowerStatus>("all");
@@ -104,6 +105,10 @@ export function BorrowersPage({
   const [viewing, setViewing] = useState<BorrowerRecord | null>(null);
   const [editing, setEditing] = useState<BorrowerRecord | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query]);
 
   useEffect(() => {
     if (!addOpen) return;
@@ -187,7 +192,7 @@ export function BorrowersPage({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 sm:gap-4">
+      <MobileCollapsibleStats className="grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           label="Total Borrowers"
           value={summary.total}
@@ -218,7 +223,7 @@ export function BorrowersPage({
           icon={<AlertTriangle className="h-5 w-5" />}
           accent="red"
         />
-      </section>
+      </MobileCollapsibleStats>
 
       <section className="overflow-hidden rounded-[22px] bg-white shadow-sm ring-1 ring-[#E4EEE8] sm:rounded-[28px]">
         <div className="space-y-4 border-b border-[#E4EEE8] p-4 sm:p-5">
@@ -257,23 +262,7 @@ export function BorrowersPage({
             />
           </div>
 
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Filter borrowers</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search name, mobile, or account no..."
-                className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-              />
-            </label>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               {!createOptions.viewerIsCollector ? (
                 <select
                   value={collectorFilter}
@@ -405,7 +394,6 @@ export function BorrowersPage({
                 )}
               </div>
             </div>
-          </div>
         </div>
 
         <div className="divide-y divide-[#EEF3EF] xl:hidden">

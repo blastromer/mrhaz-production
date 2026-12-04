@@ -28,6 +28,14 @@ export const APP_NAV: AppNavItem[] = [
 ];
 
 export function pageMeta(pathname: string) {
+  if (pathname === "/account" || pathname.startsWith("/account/")) {
+    return {
+      title: "Account",
+      subtitle: "Your profile and sign-in details.",
+      searchPlaceholder: "Search borrower, account, loan or OR...",
+    };
+  }
+
   const item = APP_NAV.find((nav) => pathname === nav.href || pathname.startsWith(`${nav.href}/`));
   if (!item) {
     return {
@@ -51,9 +59,12 @@ export function pageMeta(pathname: string) {
   };
 
   const searchPlaceholders: Record<string, string> = {
+    "/dashboard": "Search recent transactions...",
+    "/new-renewal": "Search borrower, account, loan, or collector...",
     "/accounts": "Search borrower, account no., or loan no...",
     "/borrowers": "Search borrower (name, mobile, address, account no.)...",
     "/loans": "Search loan (borrower name, account no., reference no.)...",
+    "/collections": "Search borrower, account, or loan no...",
     "/collectors": "Search collector (name, mobile, area, collector no.)...",
   };
 

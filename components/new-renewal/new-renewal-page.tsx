@@ -7,7 +7,6 @@ import {
   ClipboardCheck,
   Loader2,
   RefreshCw,
-  Search,
   UserPlus,
   Users,
   XCircle,
@@ -18,6 +17,7 @@ import {
   markLoanForRenewal,
   rejectBorrower,
 } from "@/app/actions/borrowers";
+import { usePageSearch } from "@/components/app/page-search";
 import type {
   LoanStatus,
   NewRenewalPageData,
@@ -297,7 +297,7 @@ function ApprovalsList({
   canApprove: boolean;
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+  const { query } = usePageSearch();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -335,20 +335,6 @@ function ApprovalsList({
 
   return (
     <div>
-      <div className="flex flex-col gap-3 border-b border-[#E4EEE8] p-4 sm:flex-row sm:items-center sm:p-5">
-        <label className="relative min-w-0 flex-1">
-          <span className="sr-only">Search pending borrowers</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search pending borrower, account, or collector..."
-            className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-          />
-        </label>
-      </div>
-
       {!canApprove ? (
         <p className="mx-4 mt-4 rounded-2xl bg-[#FFF7E6] px-4 py-3 text-sm font-semibold text-amber-800 sm:mx-5">
           Waiting for admin approval. You can track submissions here after creating a borrower.
@@ -503,7 +489,7 @@ function ApprovalsList({
 
 function RenewalList({ candidates }: { candidates: RenewalCandidate[] }) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+  const { query } = usePageSearch();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -536,20 +522,6 @@ function RenewalList({ candidates }: { candidates: RenewalCandidate[] }) {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 border-b border-[#E4EEE8] p-4 sm:flex-row sm:items-center sm:p-5">
-        <label className="relative min-w-0 flex-1">
-          <span className="sr-only">Search renewal list</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-auth-muted" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search borrower, account, loan, or collector..."
-            className="h-11 w-full rounded-full border border-[#DCE6E0] bg-[#F7FBF8] pr-4 pl-10 text-sm text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600 focus:ring-4 focus:ring-[rgba(22,163,74,0.12)]"
-          />
-        </label>
-      </div>
-
       {error ? (
         <p className="mx-4 mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 sm:mx-5">
           {error}

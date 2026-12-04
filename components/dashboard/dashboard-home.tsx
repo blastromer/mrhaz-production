@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -10,6 +12,7 @@ import {
   UserPlus,
   WalletCards,
 } from "lucide-react";
+import { usePageSearch } from "@/components/app/page-search";
 import {
   firstNameFromProfile,
   type CurrentProfile,
@@ -29,7 +32,20 @@ export function DashboardHome({
   profile: CurrentProfile;
   data: DashboardData;
 }) {
+  const { query } = usePageSearch();
   const firstName = firstNameFromProfile(profile);
+  const recentTransactions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return data.recentTransactions;
+    return data.recentTransactions.filter(
+      (row) =>
+        row.borrower.toLowerCase().includes(q) ||
+        row.account.toLowerCase().includes(q) ||
+        row.type.toLowerCase().includes(q) ||
+        row.method.toLowerCase().includes(q) ||
+        row.status.toLowerCase().includes(q),
+    );
+  }, [data.recentTransactions, query]);
   const maxTrend = Math.max(data.collectionTrendPeak, 1);
   const todayVsYesterday =
     data.yesterdayCollection > 0
@@ -198,14 +214,16 @@ export function DashboardHome({
               </Link>
             </div>
 
-            {data.recentTransactions.length === 0 ? (
+            {recentTransactions.length === 0 ? (
               <p className="px-4 py-10 text-center text-sm text-auth-muted sm:px-5">
-                No recent collections or releases yet.
+                {query.trim()
+                  ? "No transactions match your search."
+                  : "No recent collections or releases yet."}
               </p>
             ) : (
               <>
                 <div className="divide-y divide-[#EEF3EF] md:hidden">
-                  {data.recentTransactions.map((row) => (
+                  {recentTransactions.map((row) => (
                     <article key={row.id} className="px-4 py-3.5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -244,7 +262,7 @@ export function DashboardHome({
                       </tr>
                     </thead>
                     <tbody>
-                      {data.recentTransactions.map((row) => (
+                      {recentTransactions.map((row) => (
                         <tr key={row.id} className="border-t border-[#EEF3EF]">
                           <td className="px-5 py-3.5 whitespace-nowrap text-auth-muted">
                             {row.when}
