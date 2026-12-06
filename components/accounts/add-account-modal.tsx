@@ -4,6 +4,11 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Search, X } from "lucide-react";
 import { createLoanAccount } from "@/app/actions/loans";
+import {
+  PROCESSING_FEE,
+  interestFromIncome,
+  netCashRelease,
+} from "@/lib/lending/fees";
 import type { BorrowerAccountGroup } from "@/lib/lending/types";
 
 const pesos = new Intl.NumberFormat("en-PH", {
@@ -89,6 +94,9 @@ export function AddAccountModal({ groups, initialBorrowerId = null, onClose }: P
   const nextCycle = (selected?.accountCount ?? 0) + 1;
   const totalPayable = Math.round(weeklyDue * termWeeks * 100) / 100;
   const incomeAmount = Math.round((totalPayable - principal) * 100) / 100;
+  const processingFee = Math.min(PROCESSING_FEE, incomeAmount);
+  const interestAmount = interestFromIncome(incomeAmount, processingFee);
+  const cashRelease = netCashRelease(principal, processingFee);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -348,8 +356,22 @@ export function AddAccountModal({ groups, initialBorrowerId = null, onClose }: P
               <p className="mt-1 font-extrabold text-auth-text">{pesos.format(totalPayable)}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold text-auth-muted">Income</p>
+              <p className="text-xs font-semibold text-auth-muted">Total income</p>
               <p className="mt-1 font-extrabold text-auth-text">{pesos.format(incomeAmount)}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-auth-muted">Processing fee</p>
+              <p className="mt-1 font-extrabold text-auth-text">{pesos.format(processingFee)}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-auth-muted">Interest</p>
+              <p className="mt-1 font-extrabold text-auth-text">{pesos.format(interestAmount)}</p>
+            </div>
+            <div className="col-span-2 border-t border-[#E4EEE8] pt-3">
+              <p className="text-xs font-semibold text-auth-muted">
+                Net cash release (principal − ₱{PROCESSING_FEE} fee)
+              </p>
+              <p className="mt-1 font-extrabold text-brand-800">{pesos.format(cashRelease)}</p>
             </div>
           </div>
 

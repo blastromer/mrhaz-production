@@ -15,11 +15,17 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   UserPlus,
   Users,
   XCircle,
 } from "lucide-react";
-import { approveBorrower, rejectBorrower, saveBorrower } from "@/app/actions/borrowers";
+import {
+  approveBorrower,
+  deleteBorrower,
+  rejectBorrower,
+  saveBorrower,
+} from "@/app/actions/borrowers";
 import { MobileCollapsibleStats } from "@/components/app/mobile-collapsible-stats";
 import { usePageSearch } from "@/components/app/page-search";
 import { AddBorrowerModal } from "@/components/borrowers/add-borrower-modal";
@@ -111,6 +117,7 @@ export function BorrowersPage({
     borrower: BorrowerRecord;
     action: "approve" | "reject";
   } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<BorrowerRecord | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -434,6 +441,7 @@ export function BorrowersPage({
                 onToggle={() => toggleOne(row.id)}
                 onView={() => setViewing(row)}
                 onEdit={() => setEditing(row)}
+                onDelete={() => setDeleteConfirm(row)}
                 onRequestApproval={(action) =>
                   setApprovalConfirm({ borrower: row, action })
                 }
@@ -521,8 +529,10 @@ export function BorrowersPage({
                     <td className="px-5 py-3.5">
                       <RowActions
                         borrower={row}
+                        canDelete={createOptions.canApprove}
                         onView={() => setViewing(row)}
                         onEdit={() => setEditing(row)}
+                        onDelete={() => setDeleteConfirm(row)}
                       />
                     </td>
                   </tr>
@@ -630,6 +640,28 @@ export function BorrowersPage({
           onSuccess={(status) => {
             applyApprovalStatus(approvalConfirm.borrower.id, status);
             setApprovalConfirm(null);
+          }}
+        />
+      ) : null}
+
+      {deleteConfirm ? (
+        <BorrowerDeleteConfirmModal
+          borrower={deleteConfirm}
+          onClose={() => setDeleteConfirm(null)}
+          onSuccess={() => {
+            setRows((current) => current.filter((row) => row.id !== deleteConfirm.id));
+            setSelected((current) => {
+              const next = new Set(current);
+              next.delete(deleteConfirm.id);
+              return next;
+            });
+            setViewing((current) =>
+              current?.id === deleteConfirm.id ? null : current,
+            );
+            setEditing((current) =>
+              current?.id === deleteConfirm.id ? null : current,
+            );
+            setDeleteConfirm(null);
           }}
         />
       ) : null}
@@ -825,12 +857,16 @@ function StatusCell({
 
 function RowActions({
   borrower,
+  canDelete = false,
   onView,
   onEdit,
+  onDelete,
 }: {
   borrower: BorrowerRecord;
+  canDelete?: boolean;
   onView: () => void;
   onEdit: () => void;
+  onDelete?: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -908,7 +944,7 @@ function RowActions({
       {open ? (
         <div
           role="menu"
-          className="absolute top-9 right-0 z-20 w-44 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
+          className="absolute top-9 right-0 z-20 w-48 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
         >
           <button
             type="button"
@@ -944,6 +980,20 @@ function RowActions({
               {borrower.status === "Inactive" ? "Set active" : "Set inactive"}
             </button>
           ) : null}
+          {canDelete && onDelete ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50"
+              onClick={() => {
+                setOpen(false);
+                onDelete();
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete permanently
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -977,6 +1027,115 @@ function IconAction({
     >
       {children}
     </button>
+  );
+}
+
+function BorrowerDeleteConfirmModal({
+  borrower,
+  onClose,
+  onSuccess,
+}: {
+  borrower: BorrowerRecord;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !pending) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose, pending]);
+
+  function confirm() {
+    if (submittingRef.current || pending) return;
+    submittingRef.current = true;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await deleteBorrower(borrower.id);
+        if (result.error) {
+          setError(result.error);
+          submittingRef.current = false;
+          return;
+        }
+        onSuccess();
+        router.refresh();
+      } catch {
+        setError("Something went wrong. Please try again.");
+        submittingRef.current = false;
+      }
+    });
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="borrower-delete-title"
+      onClick={() => {
+        if (!pending) onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-md overflow-hidden rounded-[28px] bg-white shadow-xl ring-1 ring-[#E4EEE8]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="border-b border-[#EEF3EF] px-5 py-4 sm:px-6">
+          <p className="text-xs font-bold tracking-wide text-red-700 uppercase">
+            Delete permanently
+          </p>
+          <h2 id="borrower-delete-title" className="mt-1 text-lg font-extrabold text-auth-text">
+            {borrower.fullName}
+          </h2>
+          <p className="mt-1 text-sm text-auth-muted">
+            {borrower.accountNo} will be removed completely. This cannot be undone.
+          </p>
+        </div>
+
+        <div className="space-y-4 px-5 py-5 sm:px-6">
+          <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+            Only borrowers with no loan history can be deleted. Use this for duplicates
+            or mistaken entries.
+          </p>
+          {error ? (
+            <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={onClose}
+              className="h-11 rounded-xl border border-[#DCE6E0] bg-white px-4 text-sm font-bold text-auth-text hover:bg-[#F7FBF8] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={confirm}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
+            >
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              Delete forever
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1109,6 +1268,7 @@ function MobileBorrowerCard({
   onToggle,
   onView,
   onEdit,
+  onDelete,
   onRequestApproval,
 }: {
   borrower: BorrowerRecord;
@@ -1117,6 +1277,7 @@ function MobileBorrowerCard({
   onToggle: () => void;
   onView: () => void;
   onEdit: () => void;
+  onDelete?: () => void;
   onRequestApproval: (action: "approve" | "reject") => void;
 }) {
   return (
@@ -1136,7 +1297,13 @@ function MobileBorrowerCard({
               <p className="truncate font-bold text-auth-text">{borrower.fullName}</p>
               <p className="mt-0.5 text-xs font-semibold text-auth-muted">{borrower.accountNo}</p>
             </div>
-            <RowActions borrower={borrower} onView={onView} onEdit={onEdit} />
+            <RowActions
+              borrower={borrower}
+              canDelete={canApprove}
+              onView={onView}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
           </div>
           <p className="mt-2 text-sm text-auth-muted">{mobileLabel(borrower)}</p>
           <p className="mt-1 text-sm text-auth-muted">{placeLabel(borrower)}</p>

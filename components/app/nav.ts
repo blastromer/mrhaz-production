@@ -53,8 +53,8 @@ export function pageMeta(pathname: string) {
     "/loans": "Track loan cycles and schedules.",
     "/collections": "Record collections and payments.",
     "/collectors": "Manage field collectors and collection routes.",
-    "/reports": "Performance and operational reports.",
-    "/finance": "Cash, expenses, and capital overview.",
+    "/reports": "Performance, earnings, and operational reports.",
+    "/finance": "Income, expenses, commissions, and cash overview.",
     "/accounting": "Journal entries and ledger views.",
   };
 
@@ -66,6 +66,7 @@ export function pageMeta(pathname: string) {
     "/loans": "Search loan (borrower name, account no., reference no.)...",
     "/collections": "Search borrower, account, or loan no...",
     "/collectors": "Search collector (name, mobile, area, collector no.)...",
+    "/finance": "Search expense, commission, or collector...",
   };
 
   return {

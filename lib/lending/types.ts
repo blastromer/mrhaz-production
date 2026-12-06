@@ -296,6 +296,150 @@ export type DashboardData = {
   };
 };
 
+export type ReportsPeriod = "week" | "month" | "year";
+
+export type ReportsTrendPoint = {
+  label: string;
+  earnings: number;
+  expenses: number;
+};
+
+export type ReportsTopCollector = {
+  id: string;
+  fullName: string;
+  amount: number;
+  accountCount: number;
+  avatarColor: string;
+};
+
+export type ReportsLoanStatusSlice = {
+  key: "active" | "delinquent" | "inactive";
+  label: string;
+  count: number;
+  pct: number;
+  color: string;
+};
+
+export type ReportsIncomeLine = {
+  label: string;
+  amount: number;
+  kind: "revenue" | "expense" | "subtotal" | "total";
+};
+
+export type ReportsIncomeBreakdownRow = {
+  label: string;
+  amount: number;
+  sharePct: number;
+};
+
+export type ReportsIncomeStatement = {
+  periodLabel: string;
+  lines: ReportsIncomeLine[];
+  byPeriod: ReportsIncomeBreakdownRow[];
+  byCollector: ReportsIncomeBreakdownRow[];
+  collectionCount: number;
+  expectedDues: number;
+  /** Cash collected this period. */
+  collectedCash: number;
+  /** Principal portion of cash collections (cost recovered). */
+  principalRecovered: number;
+  /** Fee + interest portion of cash collections. */
+  collectedIncome: number;
+  recognizedLoanIncome: number;
+  processingFees: number;
+  interestIncome: number;
+  undisclosedFeeIncome: number;
+  loansWithFeeRecorded: number;
+  loansReleased: number;
+  principalReleased: number;
+};
+
+export type ReportsOverview = {
+  period: ReportsPeriod;
+  anchor: string;
+  periodLabel: string;
+  previousPeriodLabel: string;
+  collectorId: string | null;
+  collectors: CollectorOption[];
+  kpis: {
+    earnings: number;
+    earningsDeltaPct: number | null;
+    expenses: number;
+    expensesDeltaPct: number | null;
+    netProfit: number;
+    netProfitDeltaPct: number | null;
+    collectionRatePct: number;
+    collected: number;
+    expected: number;
+    principalRecovered: number;
+    collectedIncome: number;
+  };
+  trend: ReportsTrendPoint[];
+  loanStatus: {
+    total: number;
+    slices: ReportsLoanStatusSlice[];
+  };
+  topCollectors: ReportsTopCollector[];
+  summary: {
+    totalAccounts: number;
+    activeAccounts: number;
+    delinquentAccounts: number;
+    inactiveAccounts: number;
+  };
+  incomeStatement: ReportsIncomeStatement;
+};
+
+export type FinanceExpenseCategory = "salary" | "operational" | "commission";
+
+export type FinanceTrendPoint = {
+  label: string;
+  income: number;
+  expenses: number;
+};
+
+export type FinanceExpenseSlice = {
+  key: "salary" | "commission" | "operational";
+  label: string;
+  amount: number;
+  pct: number;
+  color: string;
+};
+
+export type FinanceTransaction = {
+  id: string;
+  date: string;
+  description: string;
+  category: FinanceExpenseCategory;
+  amount: number;
+  collectorName: string | null;
+  accountNo: string | null;
+};
+
+export type FinanceOverview = {
+  period: ReportsPeriod;
+  anchor: string;
+  periodLabel: string;
+  previousPeriodLabel: string;
+  collectorId: string | null;
+  collectors: CollectorOption[];
+  kpis: {
+    totalIncome: number;
+    incomeDeltaPct: number | null;
+    operationalExpenses: number;
+    expensesDeltaPct: number | null;
+    netProfit: number;
+    netProfitDeltaPct: number | null;
+    commissionTotal: number;
+    commissionCount: number;
+  };
+  trend: FinanceTrendPoint[];
+  expenseBreakdown: {
+    total: number;
+    slices: FinanceExpenseSlice[];
+  };
+  transactions: FinanceTransaction[];
+};
+
 export function avatarColorFromId(id: string) {
   const colors = [
     "#0F766E",

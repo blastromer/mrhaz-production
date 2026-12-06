@@ -27,7 +27,17 @@ import {
   type NewRenewalPageData,
   type PendingBorrower,
   type RenewalCandidate,
+  type FinanceOverview,
+  type FinanceTransaction,
+  type ReportsOverview,
+  type ReportsPeriod,
+  type ReportsTrendPoint,
 } from "@/lib/lending/types";
+import {
+  COMMISSION_PER_RELEASE,
+  resolveProcessingFee,
+} from "@/lib/lending/fees";
+import { listFinanceExpenses } from "@/lib/lending/finance-expenses-store";
 import { ADMIN_ROLES, type AppRoleCode } from "@/lib/auth/profile";
 
 /** Renewal list: nearly done loans with 1–2 weekly payments remaining. */
@@ -1141,5 +1151,841 @@ export async function getDashboardData(): Promise<DashboardData> {
       totalCollections,
       outstandingBalance: totalOutstanding,
     },
+  };
+}
+
+function parseReportsAnchor(period: ReportsPeriod, anchor: string | null | undefined) {
+  const today = todayIsoLocal();
+  const raw = String(anchor ?? "").trim();
+
+  if (period === "year") {
+    const year = /^\d{4}$/.test(raw) ? Number(raw) : Number(today.slice(0, 4));
+    const safeYear = Number.isFinite(year) ? year : Number(today.slice(0, 4));
+    return {
+      anchor: String(safeYear),
+      from: `${safeYear}-01-01`,
+      to: `${safeYear}-12-31`,
+    };
+  }
+
+  if (period === "week") {
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : today;
+    const date = new Date(`${base}T00:00:00`);
+    const day = date.getDay(); // 0 Sun
+    const mondayOffset = day === 0 ? -6 : 1 - day;
+    date.setDate(date.getDate() + mondayOffset);
+    const from = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const to = shiftIsoDays(from, 6);
+    return { anchor: from, from, to };
+  }
+
+  // month
+  const monthKey = /^\d{4}-\d{2}$/.test(raw) ? raw : today.slice(0, 7);
+  const [y, m] = monthKey.split("-").map(Number);
+  const from = `${monthKey}-01`;
+  const lastDay = new Date(y, m, 0).getDate();
+  const to = `${monthKey}-${String(lastDay).padStart(2, "0")}`;
+  return { anchor: monthKey, from, to };
+}
+
+function previousRange(period: ReportsPeriod, from: string, to: string) {
+  if (period === "year") {
+    const year = Number(from.slice(0, 4)) - 1;
+    return {
+      from: `${year}-01-01`,
+      to: `${year}-12-31`,
+      label: String(year),
+    };
+  }
+  if (period === "week") {
+    const prevFrom = shiftIsoDays(from, -7);
+    const prevTo = shiftIsoDays(to, -7);
+    return {
+      from: prevFrom,
+      to: prevTo,
+      label: formatMonthDayRange(prevFrom, prevTo),
+    };
+  }
+  const [y, m] = from.slice(0, 7).split("-").map(Number);
+  const prev = new Date(y, m - 2, 1);
+  const py = prev.getFullYear();
+  const pm = prev.getMonth() + 1;
+  const key = `${py}-${String(pm).padStart(2, "0")}`;
+  const lastDay = new Date(py, pm, 0).getDate();
+  return {
+    from: `${key}-01`,
+    to: `${key}-${String(lastDay).padStart(2, "0")}`,
+    label: formatMonthYearLabel(key),
+  };
+}
+
+function formatMonthYearLabel(yyyyMm: string) {
+  const date = new Date(`${yyyyMm}-01T00:00:00`);
+  if (Number.isNaN(date.getTime())) return yyyyMm;
+  return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function formatShortMonthYear(yyyyMm: string) {
+  const date = new Date(`${yyyyMm}-01T00:00:00`);
+  if (Number.isNaN(date.getTime())) return yyyyMm;
+  return date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+function formatMonthDayRange(from: string, to: string) {
+  const a = new Date(`${from}T00:00:00`);
+  const b = new Date(`${to}T00:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return `${from} – ${to}`;
+  const left = a.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const right = b.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${left} – ${right}`;
+}
+
+function buildTrendBuckets(
+  period: ReportsPeriod,
+  from: string,
+  to: string,
+): { label: string; from: string; to: string }[] {
+  if (period === "week") {
+    return Array.from({ length: 7 }, (_, index) => {
+      const day = shiftIsoDays(from, index);
+      const date = new Date(`${day}T00:00:00`);
+      return {
+        label: date.toLocaleDateString("en-US", { weekday: "short" }),
+        from: day,
+        to: day,
+      };
+    });
+  }
+
+  if (period === "year") {
+    const year = Number(from.slice(0, 4));
+    return Array.from({ length: 12 }, (_, index) => {
+      const month = index + 1;
+      const key = `${year}-${String(month).padStart(2, "0")}`;
+      const lastDay = new Date(year, month, 0).getDate();
+      const date = new Date(`${key}-01T00:00:00`);
+      return {
+        label: date.toLocaleDateString("en-US", { month: "short" }),
+        from: `${key}-01`,
+        to: `${key}-${String(lastDay).padStart(2, "0")}`,
+      };
+    });
+  }
+
+  // month → weekly buckets
+  const buckets: { label: string; from: string; to: string }[] = [];
+  let cursor = from;
+  while (cursor <= to) {
+    const end = shiftIsoDays(cursor, 6) > to ? to : shiftIsoDays(cursor, 6);
+    const startDate = new Date(`${cursor}T00:00:00`);
+    const endDate = new Date(`${end}T00:00:00`);
+    const label = `${startDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}-${endDate.getDate()}`;
+    buckets.push({ label, from: cursor, to: end });
+    cursor = shiftIsoDays(end, 1);
+  }
+  return buckets;
+}
+
+function percentDelta(current: number, previous: number): number | null {
+  if (previous <= 0) return current > 0 ? 100 : null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
+function inRange(iso: string | null | undefined, from: string, to: string) {
+  if (!iso) return false;
+  return iso >= from && iso <= to;
+}
+
+export async function getReportsOverview(input?: {
+  period?: string | null;
+  anchor?: string | null;
+  collectorId?: string | null;
+}): Promise<ReportsOverview> {
+  "use cache: private";
+
+  const periodRaw = String(input?.period ?? "month").toLowerCase();
+  const period: ReportsPeriod =
+    periodRaw === "week" || periodRaw === "year" ? periodRaw : "month";
+  const range = parseReportsAnchor(period, input?.anchor);
+  const prev = previousRange(period, range.from, range.to);
+  const collectorId = String(input?.collectorId ?? "").trim() || null;
+
+  const periodLabel =
+    period === "month"
+      ? formatMonthYearLabel(range.anchor)
+      : period === "year"
+        ? range.anchor
+        : formatMonthDayRange(range.from, range.to);
+
+  const previousPeriodLabel =
+    period === "month"
+      ? formatShortMonthYear(prev.from.slice(0, 7))
+      : prev.label;
+
+  const supabase = await createClient();
+  const [
+    { data: collectors, error: collectorsError },
+    { data: loans, error: loansError },
+    { data: payments, error: paymentsError },
+    { data: borrowers, error: borrowersError },
+    expenseRows,
+  ] = await Promise.all([
+    supabase
+      .from("collectors")
+      .select("id, collector_no, full_name, is_active")
+      .eq("is_active", true)
+      .order("collector_no", { ascending: true }),
+    supabase
+      .from("loans")
+      .select(
+        "id, borrower_id, collector_id, principal, weekly_due, outstanding, total_payable, income_amount, status, term_weeks, release_date, notes",
+      ),
+    supabase
+      .from("loan_payments")
+      .select("id, loan_id, week_no, amount, paid_on, loans!inner(collector_id, borrower_id)"),
+    supabase.from("borrowers").select("id, collector_id, status"),
+    listFinanceExpenses(),
+  ]);
+
+  if (collectorsError) throw new Error(collectorsError.message);
+  if (loansError) throw new Error(loansError.message);
+  if (paymentsError) throw new Error(paymentsError.message);
+  if (borrowersError) throw new Error(borrowersError.message);
+
+  const collectorOptions: CollectorOption[] = (collectors ?? []).map((row) => ({
+    id: row.id,
+    collectorNo: row.collector_no,
+    fullName: row.full_name,
+  }));
+
+  const loanRows = (loans ?? []).filter((loan) =>
+    collectorId ? loan.collector_id === collectorId : true,
+  );
+
+  const paymentRows = (payments ?? []).filter((payment) => {
+    const loan = payment.loans as
+      | { collector_id: string | null; borrower_id: string | null }
+      | { collector_id: string | null; borrower_id: string | null }[]
+      | null;
+    const meta = Array.isArray(loan) ? loan[0] : loan;
+    if (collectorId && meta?.collector_id !== collectorId) return false;
+    return true;
+  });
+
+  const borrowerRows = (borrowers ?? []).filter((row) =>
+    collectorId ? row.collector_id === collectorId : true,
+  );
+
+  // Expected dues: weekly_due for each installment week whose due date falls in range.
+  let expected = 0;
+  const loanById = new Map(
+    loanRows.map((loan) => {
+      const principal = Number(loan.principal ?? 0);
+      const totalPayable = Number(loan.total_payable ?? 0) || principal;
+      return [
+        loan.id,
+        {
+          collectorId: loan.collector_id as string | null,
+          borrowerId: loan.borrower_id as string,
+          principal,
+          totalPayable,
+          weeklyDue: Number(loan.weekly_due ?? 0),
+          termWeeks: Math.max(1, Math.min(52, Number(loan.term_weeks ?? 12))),
+          releaseDate: loan.release_date as string | null,
+          status: loan.status as string,
+        },
+      ] as const;
+    }),
+  );
+
+  /** Split a collection into principal recovery (cost) vs fee/interest income. */
+  function splitCollection(loanId: string, amount: number) {
+    const loan = loanById.get(loanId);
+    if (!loan || amount <= 0) return { cash: 0, principal: 0, income: 0 };
+    const cash = Math.round(amount * 100) / 100;
+    if (loan.totalPayable <= 0) {
+      return { cash, principal: cash, income: 0 };
+    }
+    const principalShare = Math.min(1, Math.max(0, loan.principal / loan.totalPayable));
+    const principalPart = Math.round(cash * principalShare * 100) / 100;
+    const incomePart = Math.round((cash - principalPart) * 100) / 100;
+    return { cash, principal: principalPart, income: incomePart };
+  }
+
+  const sumPayments = (from: string, to: string) => {
+    let cash = 0;
+    let principal = 0;
+    let income = 0;
+    for (const payment of paymentRows) {
+      if (!inRange(payment.paid_on, from, to)) continue;
+      const parts = splitCollection(payment.loan_id, Number(payment.amount ?? 0));
+      cash += parts.cash;
+      principal += parts.principal;
+      income += parts.income;
+    }
+    return {
+      cash: Math.round(cash * 100) / 100,
+      principal: Math.round(principal * 100) / 100,
+      income: Math.round(income * 100) / 100,
+    };
+  };
+
+  const currentCollections = sumPayments(range.from, range.to);
+  const previousCollections = sumPayments(prev.from, prev.to);
+  const earnings = currentCollections.cash;
+  const previousEarnings = previousCollections.cash;
+  const principalRecovered = currentCollections.principal;
+  const collectedIncome = currentCollections.income;
+
+  for (const loan of loanById.values()) {
+    if (loan.status === "cancelled" || !loan.releaseDate || loan.weeklyDue <= 0) continue;
+    for (let week = 1; week <= loan.termWeeks; week += 1) {
+      const dueIso = addWeeksToDate(loan.releaseDate, week - 1);
+      if (!dueIso) continue;
+      if (dueIso > range.to) break;
+      if (dueIso < range.from) continue;
+      expected += loan.weeklyDue;
+    }
+  }
+
+  const collected = earnings;
+  const collectionRatePct =
+    expected <= 0 ? 0 : Math.round((collected / expected) * 1000) / 10;
+
+  const buckets = buildTrendBuckets(period, range.from, range.to);
+  const trend: ReportsTrendPoint[] = buckets.map((bucket) => {
+    const parts = sumPayments(bucket.from, bucket.to);
+    return {
+      label: bucket.label,
+      earnings: parts.cash,
+      // Principal recovered is the "cost" embedded in each collection.
+      expenses: parts.principal,
+    };
+  });
+
+  let activeLoans = 0;
+  let delinquentLoans = 0;
+  let inactiveLoans = 0;
+  for (const loan of loanRows) {
+    if (loan.status === "cancelled") {
+      inactiveLoans += 1;
+      continue;
+    }
+    if (loan.status === "completed") {
+      inactiveLoans += 1;
+      continue;
+    }
+    if (loan.status === "overdue") {
+      delinquentLoans += 1;
+      continue;
+    }
+    activeLoans += 1;
+  }
+  const loanTotal = activeLoans + delinquentLoans + inactiveLoans;
+  const loanPct = (count: number) =>
+    loanTotal === 0 ? 0 : Math.round((count / loanTotal) * 1000) / 10;
+
+  const loanStatusSlices = [
+    {
+      key: "active" as const,
+      label: "Active",
+      count: activeLoans,
+      pct: loanPct(activeLoans),
+      color: "#19A84A",
+    },
+    {
+      key: "delinquent" as const,
+      label: "Delinquent",
+      count: delinquentLoans,
+      pct: loanPct(delinquentLoans),
+      color: "#F59E0B",
+    },
+    {
+      key: "inactive" as const,
+      label: "Inactive",
+      count: inactiveLoans,
+      pct: loanPct(inactiveLoans),
+      color: "#94A3B8",
+    },
+  ];
+
+  const collectedByCollector = new Map<string, number>();
+  const accountsByCollector = new Map<string, Set<string>>();
+  for (const payment of paymentRows) {
+    if (!inRange(payment.paid_on, range.from, range.to)) continue;
+    const loan = payment.loans as
+      | { collector_id: string | null; borrower_id: string | null }
+      | { collector_id: string | null; borrower_id: string | null }[]
+      | null;
+    const meta = Array.isArray(loan) ? loan[0] : loan;
+    const cid = meta?.collector_id;
+    if (!cid) continue;
+    collectedByCollector.set(
+      cid,
+      (collectedByCollector.get(cid) ?? 0) + Number(payment.amount ?? 0),
+    );
+    const borrowerId = meta.borrower_id;
+    if (borrowerId) {
+      const set = accountsByCollector.get(cid) ?? new Set<string>();
+      set.add(borrowerId);
+      accountsByCollector.set(cid, set);
+    }
+  }
+
+  const collectorNameById = new Map(
+    (collectors ?? []).map((row) => [row.id, row.full_name] as const),
+  );
+
+  const topCollectors = [...collectedByCollector.entries()]
+    .map(([id, amount]) => ({
+      id,
+      fullName: collectorNameById.get(id) ?? "Unknown collector",
+      amount,
+      accountCount: accountsByCollector.get(id)?.size ?? 0,
+      avatarColor: avatarColorFromId(id),
+    }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5);
+
+  let activeAccounts = 0;
+  let delinquentAccounts = 0;
+  let inactiveAccounts = 0;
+  for (const borrower of borrowerRows) {
+    if (borrower.status === "overdue") delinquentAccounts += 1;
+    else if (borrower.status === "inactive" || borrower.status === "rejected") {
+      inactiveAccounts += 1;
+    } else if (borrower.status === "pending") {
+      // pending not counted in active portfolio summary
+    } else {
+      activeAccounts += 1;
+    }
+  }
+  const totalAccounts = borrowerRows.length;
+
+  const ledgerRows = expenseRows.filter((row) => {
+    if (collectorId && row.collector_id && row.collector_id !== collectorId) {
+      return false;
+    }
+    return true;
+  });
+
+  const sumLedger = (
+    from: string,
+    to: string,
+    category?: "salary" | "operational",
+  ) => {
+    let total = 0;
+    for (const row of ledgerRows) {
+      if (!inRange(row.expense_date, from, to)) continue;
+      if (category && row.category !== category) continue;
+      total += Number(row.amount ?? 0);
+    }
+    return Math.round(total * 100) / 100;
+  };
+
+  const releasesInRange = (from: string, to: string) =>
+    loanRows.filter(
+      (loan) =>
+        loan.status !== "cancelled" && inRange(loan.release_date, from, to),
+    );
+
+  const currentCommissions =
+    Math.round(
+      releasesInRange(range.from, range.to).length * COMMISSION_PER_RELEASE * 100,
+    ) / 100;
+  const previousCommissions =
+    Math.round(
+      releasesInRange(prev.from, prev.to).length * COMMISSION_PER_RELEASE * 100,
+    ) / 100;
+
+  const expenses =
+    Math.round(
+      (sumLedger(range.from, range.to) + currentCommissions) * 100,
+    ) / 100;
+  const previousExpenses =
+    Math.round(
+      (sumLedger(prev.from, prev.to) + previousCommissions) * 100,
+    ) / 100;
+
+  // Net profit = fee/interest portion of collections − operating expenses.
+  // Principal recovered (e.g. ₱416.67 of each ₱550) is capital return, not profit.
+  const netProfit = Math.round((collectedIncome - expenses) * 100) / 100;
+  const previousNetProfit = Math.round(
+    (previousCollections.income - previousExpenses) * 100,
+  ) / 100;
+
+  let collectionCount = 0;
+  for (const payment of paymentRows) {
+    if (!inRange(payment.paid_on, range.from, range.to)) continue;
+    collectionCount += 1;
+  }
+
+  let recognizedLoanIncome = 0;
+  let processingFees = 0;
+  let interestIncome = 0;
+  let undisclosedFeeIncome = 0;
+  let loansWithFeeRecorded = 0;
+  let loansReleased = 0;
+  let principalReleased = 0;
+  for (const loan of loanRows) {
+    if (loan.status === "cancelled") continue;
+    if (!inRange(loan.release_date, range.from, range.to)) continue;
+    loansReleased += 1;
+    principalReleased += Number(loan.principal ?? 0);
+    const income = Number(loan.income_amount ?? 0);
+    recognizedLoanIncome += income;
+
+    // Standard rule: every new/renewal release deducts ₱350 processing fee.
+    // Prefer fee= recorded in notes; otherwise apply the flat ₱350 policy.
+    if (income > 0) {
+      const fee = resolveProcessingFee(loan.notes, income);
+      processingFees += fee;
+      interestIncome += Math.max(0, income - fee);
+      loansWithFeeRecorded += 1;
+    }
+  }
+
+  const byPeriod = trend
+    .filter((point) => point.earnings > 0 || period === "month")
+    .map((point) => ({
+      label: point.label,
+      amount: point.earnings,
+      sharePct:
+        earnings <= 0 ? 0 : Math.round((point.earnings / earnings) * 1000) / 10,
+    }));
+
+  const byCollector = [...collectedByCollector.entries()]
+    .map(([id, amount]) => ({
+      label: collectorNameById.get(id) ?? "Unknown collector",
+      amount,
+      sharePct: earnings <= 0 ? 0 : Math.round((amount / earnings) * 1000) / 10,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  // Example: ₱550 weekly = ₱416.67 principal cost + ₱133.33 income.
+  const incomeStatement = {
+    periodLabel,
+    lines: [
+      {
+        label: "Collection receipts (cash)",
+        amount: earnings,
+        kind: "revenue" as const,
+      },
+      {
+        label: "Less: principal recovered (cost)",
+        amount: principalRecovered,
+        kind: "expense" as const,
+      },
+      {
+        label: "Gross income from collections",
+        amount: collectedIncome,
+        kind: "subtotal" as const,
+      },
+      {
+        label: "Operational expenses",
+        amount: expenses,
+        kind: "expense" as const,
+      },
+      {
+        label: "Net profit (income − expenses)",
+        amount: netProfit,
+        kind: "total" as const,
+      },
+    ],
+    byPeriod,
+    byCollector,
+    collectionCount,
+    expectedDues: expected,
+    collectedCash: earnings,
+    principalRecovered,
+    collectedIncome,
+    recognizedLoanIncome,
+    processingFees,
+    interestIncome,
+    undisclosedFeeIncome,
+    loansWithFeeRecorded,
+    loansReleased,
+    principalReleased,
+  };
+
+  return {
+    period,
+    anchor: range.anchor,
+    periodLabel,
+    previousPeriodLabel,
+    collectorId,
+    collectors: collectorOptions,
+    kpis: {
+      earnings,
+      earningsDeltaPct: percentDelta(earnings, previousEarnings),
+      expenses,
+      expensesDeltaPct: percentDelta(expenses, previousExpenses),
+      netProfit,
+      netProfitDeltaPct: percentDelta(netProfit, previousNetProfit),
+      collectionRatePct,
+      collected,
+      expected,
+      principalRecovered,
+      collectedIncome,
+    },
+    trend,
+    loanStatus: {
+      total: loanTotal,
+      slices: loanStatusSlices,
+    },
+    topCollectors,
+    summary: {
+      totalAccounts,
+      activeAccounts,
+      delinquentAccounts,
+      inactiveAccounts,
+    },
+    incomeStatement,
+  };
+}
+
+export async function getFinanceOverview(input?: {
+  period?: string | null;
+  anchor?: string | null;
+  collectorId?: string | null;
+}): Promise<FinanceOverview> {
+  "use cache: private";
+
+  const periodRaw = String(input?.period ?? "month").toLowerCase();
+  const period: ReportsPeriod =
+    periodRaw === "week" || periodRaw === "year" ? periodRaw : "month";
+  const range = parseReportsAnchor(period, input?.anchor);
+  const prev = previousRange(period, range.from, range.to);
+  const collectorId = String(input?.collectorId ?? "").trim() || null;
+
+  const periodLabel =
+    period === "month"
+      ? formatMonthYearLabel(range.anchor)
+      : period === "year"
+        ? range.anchor
+        : formatMonthDayRange(range.from, range.to);
+
+  const previousPeriodLabel =
+    period === "month"
+      ? formatShortMonthYear(prev.from.slice(0, 7))
+      : prev.label;
+
+  const supabase = await createClient();
+  const [
+    { data: collectors, error: collectorsError },
+    { data: payments, error: paymentsError },
+    { data: loans, error: loansError },
+    expenseRows,
+  ] = await Promise.all([
+    supabase
+      .from("collectors")
+      .select("id, collector_no, full_name, is_active")
+      .eq("is_active", true)
+      .order("collector_no", { ascending: true }),
+    supabase
+      .from("loan_payments")
+      .select("id, loan_id, amount, paid_on, loans!inner(collector_id)"),
+    supabase
+      .from("loans")
+      .select(
+        "id, loan_no, cycle_no, collector_id, release_date, status, borrowers(account_no, full_name)",
+      )
+      .not("status", "eq", "cancelled"),
+    listFinanceExpenses(),
+  ]);
+
+  if (collectorsError) throw new Error(collectorsError.message);
+  if (paymentsError) throw new Error(paymentsError.message);
+  if (loansError) throw new Error(loansError.message);
+
+  const collectorOptions = (collectors ?? []).map((row) => ({
+    id: row.id,
+    collectorNo: row.collector_no,
+    fullName: row.full_name,
+  }));
+  const collectorNameById = new Map(
+    (collectors ?? []).map((row) => [row.id, row.full_name] as const),
+  );
+
+  const paymentRows = (payments ?? []).filter((payment) => {
+    const loan = payment.loans as
+      | { collector_id: string | null }
+      | { collector_id: string | null }[]
+      | null;
+    const meta = Array.isArray(loan) ? loan[0] : loan;
+    if (collectorId && meta?.collector_id !== collectorId) return false;
+    return true;
+  });
+
+  const loanRows = (loans ?? []).filter((loan) =>
+    collectorId ? loan.collector_id === collectorId : true,
+  );
+
+  const ledgerRows = expenseRows.filter((row) => {
+    if (collectorId && row.collector_id && row.collector_id !== collectorId) {
+      return false;
+    }
+    return true;
+  });
+
+  const sumCash = (from: string, to: string) => {
+    let total = 0;
+    for (const payment of paymentRows) {
+      if (!inRange(payment.paid_on, from, to)) continue;
+      total += Number(payment.amount ?? 0);
+    }
+    return Math.round(total * 100) / 100;
+  };
+
+  const sumLedger = (from: string, to: string, category?: "salary" | "operational") => {
+    let total = 0;
+    for (const row of ledgerRows) {
+      if (!inRange(row.expense_date, from, to)) continue;
+      if (category && row.category !== category) continue;
+      total += Number(row.amount ?? 0);
+    }
+    return Math.round(total * 100) / 100;
+  };
+
+  const releasesInRange = (from: string, to: string) =>
+    loanRows.filter((loan) => inRange(loan.release_date, from, to));
+
+  const currentIncome = sumCash(range.from, range.to);
+  const previousIncome = sumCash(prev.from, prev.to);
+
+  const currentReleases = releasesInRange(range.from, range.to);
+  const previousReleases = releasesInRange(prev.from, prev.to);
+  const commissionCount = currentReleases.length;
+  const commissionTotal = Math.round(commissionCount * COMMISSION_PER_RELEASE * 100) / 100;
+  const previousCommissionTotal =
+    Math.round(previousReleases.length * COMMISSION_PER_RELEASE * 100) / 100;
+
+  const salaryTotal = sumLedger(range.from, range.to, "salary");
+  const operationalTotal = sumLedger(range.from, range.to, "operational");
+  const previousSalary = sumLedger(prev.from, prev.to, "salary");
+  const previousOperational = sumLedger(prev.from, prev.to, "operational");
+
+  const operationalExpenses =
+    Math.round((salaryTotal + commissionTotal + operationalTotal) * 100) / 100;
+  const previousExpenses =
+    Math.round((previousSalary + previousCommissionTotal + previousOperational) * 100) /
+    100;
+
+  const netProfit = Math.round((currentIncome - operationalExpenses) * 100) / 100;
+  const previousNetProfit = Math.round((previousIncome - previousExpenses) * 100) / 100;
+
+  const buckets = buildTrendBuckets(period, range.from, range.to);
+  const trend = buckets.map((bucket) => {
+    const income = sumCash(bucket.from, bucket.to);
+    const salary = sumLedger(bucket.from, bucket.to, "salary");
+    const operational = sumLedger(bucket.from, bucket.to, "operational");
+    const commissions =
+      releasesInRange(bucket.from, bucket.to).length * COMMISSION_PER_RELEASE;
+    return {
+      label: bucket.label,
+      income,
+      expenses: Math.round((salary + operational + commissions) * 100) / 100,
+    };
+  });
+
+  const expenseTotal = operationalExpenses;
+  const pct = (amount: number) =>
+    expenseTotal <= 0 ? 0 : Math.round((amount / expenseTotal) * 1000) / 10;
+
+  const expenseBreakdown = {
+    total: expenseTotal,
+    slices: [
+      {
+        key: "salary" as const,
+        label: "Collector Salaries",
+        amount: salaryTotal,
+        pct: pct(salaryTotal),
+        color: "#19A84A",
+      },
+      {
+        key: "commission" as const,
+        label: `Commissions (₱${COMMISSION_PER_RELEASE})`,
+        amount: commissionTotal,
+        pct: pct(commissionTotal),
+        color: "#F59E0B",
+      },
+      {
+        key: "operational" as const,
+        label: "Other Operational",
+        amount: operationalTotal,
+        pct: pct(operationalTotal),
+        color: "#94A3B8",
+      },
+    ],
+  };
+
+  const transactions: FinanceTransaction[] = [];
+
+  for (const row of ledgerRows) {
+    if (!inRange(row.expense_date, range.from, range.to)) continue;
+    const collectorRelation = row.collectors as
+      | { full_name: string }
+      | { full_name: string }[]
+      | null;
+    const collector = Array.isArray(collectorRelation)
+      ? collectorRelation[0]
+      : collectorRelation;
+    transactions.push({
+      id: row.id,
+      date: row.expense_date,
+      description: row.description,
+      category: row.category === "salary" ? "salary" : "operational",
+      amount: Number(row.amount ?? 0),
+      collectorName: collector?.full_name ?? collectorNameById.get(row.collector_id ?? "") ?? null,
+      accountNo: null,
+    });
+  }
+
+  for (const loan of currentReleases) {
+    const borrowerRelation = loan.borrowers as
+      | { account_no: string; full_name: string }
+      | { account_no: string; full_name: string }[]
+      | null;
+    const borrower = Array.isArray(borrowerRelation)
+      ? borrowerRelation[0]
+      : borrowerRelation;
+    const cycleNo = Number(loan.cycle_no ?? 1);
+    const kind = cycleNo > 1 ? "Renewal" : "New Account";
+    transactions.push({
+      id: `commission-${loan.id}`,
+      date: String(loan.release_date ?? range.from),
+      description: `Commission - ${kind}${borrower?.account_no ? ` (${borrower.account_no})` : ""}`,
+      category: "commission",
+      amount: COMMISSION_PER_RELEASE,
+      collectorName: collectorNameById.get(loan.collector_id ?? "") ?? null,
+      accountNo: borrower?.account_no ?? null,
+    });
+  }
+
+  transactions.sort((a, b) => {
+    if (a.date === b.date) return b.amount - a.amount;
+    return a.date < b.date ? 1 : -1;
+  });
+
+  return {
+    period,
+    anchor: range.anchor,
+    periodLabel,
+    previousPeriodLabel,
+    collectorId,
+    collectors: collectorOptions,
+    kpis: {
+      totalIncome: currentIncome,
+      incomeDeltaPct: percentDelta(currentIncome, previousIncome),
+      operationalExpenses,
+      expensesDeltaPct: percentDelta(operationalExpenses, previousExpenses),
+      netProfit,
+      netProfitDeltaPct: percentDelta(netProfit, previousNetProfit),
+      commissionTotal,
+      commissionCount,
+    },
+    trend,
+    expenseBreakdown,
+    transactions,
   };
 }
