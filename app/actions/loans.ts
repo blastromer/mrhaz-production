@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/auth/get-current-profile";
 import type { AppRoleCode } from "@/lib/auth/profile";
 import {
+  PROCESSING_FEE,
+  withProcessingFeeNote,
+} from "@/lib/lending/fees";
+import {
   addWeeksToDate,
   avatarColorFromId,
   type LoanDbStatus,
@@ -271,7 +275,7 @@ export async function updateLoanAccountDetails(
   const supabase = await createClient();
   const { data: loan, error: loanError } = await supabase
     .from("loans")
-    .select("id, borrower_id, principal, term_weeks, outstanding, total_payable")
+    .select("id, borrower_id, principal, term_weeks, outstanding, total_payable, notes")
     .eq("id", loanId)
     .maybeSingle();
 
@@ -303,6 +307,7 @@ export async function updateLoanAccountDetails(
     total_payable: totalPayable,
     income_amount: incomeAmount,
     outstanding,
+    notes: withProcessingFeeNote(loan.notes, PROCESSING_FEE),
   };
   if (outstanding <= 0.009) loanPatch.status = "completed";
 
@@ -405,6 +410,11 @@ export async function createLoanAccount(
   if (!Number.isFinite(incomeAmount) || incomeAmount < 0) {
     return { error: "Income amount is invalid." };
   }
+  if (incomeAmount < PROCESSING_FEE) {
+    return {
+      error: `Loan income must cover the ₱${PROCESSING_FEE} processing fee.`,
+    };
+  }
 
   const supabase = await createClient();
   const { data: borrower, error: borrowerError } = await supabase
@@ -435,6 +445,11 @@ export async function createLoanAccount(
     return { error: "This borrower already has the maximum of 5 loan cycles." };
   }
 
+  const baseNotes =
+    notes ??
+    (cycleNo === 1 ? "New account release" : `Renewal cycle ${cycleNo}`);
+  const loanNotes = withProcessingFeeNote(baseNotes, PROCESSING_FEE);
+
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const loanNo = await nextLoanNo(supabase);
     const { error } = await supabase.from("loans").insert({
@@ -452,11 +467,7 @@ export async function createLoanAccount(
       total_payable: totalPayable,
       income_amount: incomeAmount,
       status: "active",
-      notes:
-        notes ??
-        (cycleNo === 1
-          ? "New account release"
-          : `Renewal cycle ${cycleNo}`),
+      notes: loanNotes,
     });
 
     if (!error) {

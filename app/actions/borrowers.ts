@@ -416,6 +416,59 @@ export async function rejectBorrower(borrowerId: string): Promise<BorrowerAction
   };
 }
 
+export async function deleteBorrower(borrowerId: string): Promise<BorrowerActionResult> {
+  const auth = await assertCanApproveBorrower();
+  if (!auth.ok) {
+    return { error: "Only an admin can permanently delete borrowers." };
+  }
+
+  const id = String(borrowerId ?? "").trim();
+  if (!id) return { error: "Borrower id is required." };
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Admin credentials service is not configured.",
+    };
+  }
+
+  const { data: borrower, error: loadError } = await admin
+    .from("borrowers")
+    .select("id, full_name, account_no")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (loadError) return { error: loadError.message };
+  if (!borrower) return { error: "Borrower not found." };
+
+  const { count, error: loanCountError } = await admin
+    .from("loans")
+    .select("id", { count: "exact", head: true })
+    .eq("borrower_id", id);
+
+  if (loanCountError) return { error: loanCountError.message };
+  if ((count ?? 0) > 0) {
+    return {
+      error:
+        "This borrower has loan history and cannot be deleted. Remove or cancel linked loans first, or keep the account inactive.",
+    };
+  }
+
+  const { error } = await admin.from("borrowers").delete().eq("id", id);
+  if (error) return { error: error.message };
+
+  revalidateBorrowerPaths(id);
+  return {
+    error: null,
+    success: `${borrower.full_name} (${borrower.account_no}) was permanently deleted.`,
+  };
+}
+
 export async function markLoanForRenewal(loanId: string): Promise<BorrowerActionResult> {
   const auth = await assertCanCreateBorrower();
   if (!auth.ok) return { error: auth.error };
