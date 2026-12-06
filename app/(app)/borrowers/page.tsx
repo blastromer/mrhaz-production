@@ -1,9 +1,13 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { BorrowersPage } from "@/components/borrowers/borrowers-page";
 import { getCurrentProfile } from "@/lib/auth/get-current-profile";
 import { getBorrowerCreateOptions, getBorrowers } from "@/lib/lending/queries";
 
 async function BorrowersContent() {
+  // Opt into request-time rendering before Supabase auth (uses Date.now()).
+  await connection();
+
   const profile = await getCurrentProfile();
   const [borrowers, createOptions] = await Promise.all([
     getBorrowers(profile.roleCode),

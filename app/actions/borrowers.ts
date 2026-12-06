@@ -1,8 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { getCurrentProfile } from "@/lib/auth/get-current-profile";
 import { ADMIN_ROLES, type AppRoleCode } from "@/lib/auth/profile";
+import { BORROWERS_CACHE_TAG } from "@/lib/lending/queries";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const BORROWER_WRITE_ROLES = new Set<AppRoleCode>([
@@ -71,6 +73,7 @@ async function nextAccountNo(
 }
 
 function revalidateBorrowerPaths(borrowerId?: string) {
+  updateTag(BORROWERS_CACHE_TAG);
   revalidatePath("/new-renewal");
   revalidatePath("/borrowers");
   revalidatePath("/accounts");
@@ -281,6 +284,12 @@ export async function saveBorrower(input: SaveBorrowerInput): Promise<BorrowerAc
   };
 }
 
+function normalizeBorrowerStatus(value: unknown) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
+}
+
 export async function approveBorrower(borrowerId: string): Promise<BorrowerActionResult> {
   const auth = await assertCanApproveBorrower();
   if (!auth.ok) return { error: auth.error };
@@ -288,8 +297,21 @@ export async function approveBorrower(borrowerId: string): Promise<BorrowerActio
   const id = String(borrowerId ?? "").trim();
   if (!id) return { error: "Borrower id is required." };
 
-  const supabase = await createClient();
-  const { data: borrower, error: loadError } = await supabase
+  // Staff approval must bypass collector RLS, which only allows updates that keep
+  // status = pending (blocking pending → active through the user-scoped client).
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Admin credentials service is not configured.",
+    };
+  }
+
+  const { data: borrower, error: loadError } = await admin
     .from("borrowers")
     .select("id, full_name, status")
     .eq("id", id)
@@ -297,21 +319,38 @@ export async function approveBorrower(borrowerId: string): Promise<BorrowerActio
 
   if (loadError) return { error: loadError.message };
   if (!borrower) return { error: "Borrower not found." };
-  if (borrower.status !== "pending") {
-    return { error: "Only pending borrower accounts can be approved." };
+
+  const currentStatus = normalizeBorrowerStatus(borrower.status);
+  if (currentStatus === "active") {
+    revalidateBorrowerPaths(id);
+    return {
+      error: null,
+      success: `${borrower.full_name} is already active.`,
+    };
+  }
+  if (currentStatus !== "pending") {
+    return {
+      error: `Only pending borrower accounts can be approved. Current status: ${currentStatus || "unknown"}.`,
+    };
   }
 
-  const { error } = await supabase
+  const { data: updated, error } = await admin
     .from("borrowers")
     .update({ status: "active" })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("id, full_name")
+    .maybeSingle();
 
   if (error) return { error: error.message };
+  if (!updated) {
+    return { error: "Could not approve this borrower. It may have already been reviewed." };
+  }
 
-  revalidateBorrowerPaths();
+  revalidateBorrowerPaths(id);
   return {
     error: null,
-    success: `${borrower.full_name} has been approved.`,
+    success: `${updated.full_name} has been approved.`,
   };
 }
 
@@ -322,8 +361,19 @@ export async function rejectBorrower(borrowerId: string): Promise<BorrowerAction
   const id = String(borrowerId ?? "").trim();
   if (!id) return { error: "Borrower id is required." };
 
-  const supabase = await createClient();
-  const { data: borrower, error: loadError } = await supabase
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Admin credentials service is not configured.",
+    };
+  }
+
+  const { data: borrower, error: loadError } = await admin
     .from("borrowers")
     .select("id, full_name, status")
     .eq("id", id)
@@ -331,21 +381,38 @@ export async function rejectBorrower(borrowerId: string): Promise<BorrowerAction
 
   if (loadError) return { error: loadError.message };
   if (!borrower) return { error: "Borrower not found." };
-  if (borrower.status !== "pending") {
-    return { error: "Only pending borrower accounts can be rejected." };
+
+  const currentStatus = normalizeBorrowerStatus(borrower.status);
+  if (currentStatus === "rejected") {
+    revalidateBorrowerPaths(id);
+    return {
+      error: null,
+      success: `${borrower.full_name} is already rejected.`,
+    };
+  }
+  if (currentStatus !== "pending") {
+    return {
+      error: `Only pending borrower accounts can be rejected. Current status: ${currentStatus || "unknown"}.`,
+    };
   }
 
-  const { error } = await supabase
+  const { data: updated, error } = await admin
     .from("borrowers")
     .update({ status: "rejected" })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("id, full_name")
+    .maybeSingle();
 
   if (error) return { error: error.message };
+  if (!updated) {
+    return { error: "Could not reject this borrower. It may have already been reviewed." };
+  }
 
-  revalidateBorrowerPaths();
+  revalidateBorrowerPaths(id);
   return {
     error: null,
-    success: `${borrower.full_name} was rejected.`,
+    success: `${updated.full_name} was rejected.`,
   };
 }
 

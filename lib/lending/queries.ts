@@ -1,5 +1,9 @@
 import "server-only";
+import { cacheTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+
+/** Shared cache tag — expire with updateTag("borrowers") after borrower mutations. */
+export const BORROWERS_CACHE_TAG = "borrowers";
 import {
   addWeeksToDate,
   avatarColorFromId,
@@ -148,6 +152,7 @@ export async function getBorrowerCreateOptions(
         linkedCollectorId: null,
         viewerIsCollector: true,
         canCreateLoan: false,
+        canApprove: false,
       };
     }
     collectorsQuery = collectorsQuery.eq("id", linkedCollectorId);
@@ -160,6 +165,7 @@ export async function getBorrowerCreateOptions(
     viewerRoleCode &&
       (ADMIN_ROLES.has(viewerRoleCode) || viewerRoleCode === "manager"),
   );
+  const canApprove = canCreateLoan;
 
   return {
     collectors: (collectors ?? []).map((row) => ({
@@ -170,14 +176,15 @@ export async function getBorrowerCreateOptions(
     linkedCollectorId,
     viewerIsCollector: viewerRoleCode === "collector",
     canCreateLoan,
+    canApprove,
   };
 }
 
 export async function getBorrowers(
   viewerRoleCode: AppRoleCode | null = null,
 ): Promise<BorrowerRecord[]> {
-  "use cache: private";
-
+  // Intentionally uncached: status changes (approve/reject) must show up on the
+  // next router.refresh(). Private cache was serving stale Pending rows in dev.
   const supabase = await createClient();
   const userId = await getAuthUserId(supabase);
   const linkedCollectorId =
@@ -291,6 +298,7 @@ function borrowerGroupHealth(accounts: BorrowerAccountItem[]): AccountHealth {
 
 export async function getBorrowerAccountGroups(): Promise<BorrowerAccountGroup[]> {
   "use cache: private";
+  cacheTag(BORROWERS_CACHE_TAG);
 
   const supabase = await createClient();
   const [{ data: borrowers, error }, { data: loans }] = await Promise.all([
@@ -718,6 +726,7 @@ export async function getNewRenewalPageData(
   viewerRoleCode: AppRoleCode | null = null,
 ): Promise<NewRenewalPageData> {
   "use cache: private";
+  cacheTag(BORROWERS_CACHE_TAG);
 
   const supabase = await createClient();
   const { data: claimsData } = await supabase.auth.getClaims();
