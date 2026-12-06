@@ -255,6 +255,7 @@ export type BorrowerCreateOptions = {
   linkedCollectorId: string | null;
   viewerIsCollector: boolean;
   canCreateLoan: boolean;
+  canApprove: boolean;
 };
 
 export type DashboardTransaction = {

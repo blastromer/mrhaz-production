@@ -32,6 +32,7 @@ export function CollectorEditModal({
     collector.collectionDay ?? "",
   );
   const [isActive, setIsActive] = useState(collector.status === "Active");
+  const [updateLogin, setUpdateLogin] = useState(false);
   const [loginEmail, setLoginEmail] = useState(
     collector.email !== "—" ? collector.email : "",
   );
@@ -61,8 +62,8 @@ export function CollectorEditModal({
         area,
         collectionDay,
         isActive,
-        loginEmail: canSetLogin ? loginEmail : undefined,
-        loginPassword: canSetLogin ? loginPassword : undefined,
+        loginEmail: canSetLogin && updateLogin ? loginEmail : undefined,
+        loginPassword: canSetLogin && updateLogin ? loginPassword : undefined,
       });
       if (result.error) {
         setError(result.error);
@@ -203,11 +204,11 @@ export function CollectorEditModal({
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#E8F8EC] text-brand-800">
                   <KeyRound className="h-4 w-4" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-extrabold text-auth-text">Login credentials</p>
                   <p className="mt-0.5 text-xs text-auth-muted">
-                    Super Admin only. Set a temporary email and password so this collector can
-                    sign in. Leave blank to keep the current login unchanged.
+                    Super Admin only. Optional — turn on only when you want to set or reset this
+                    collector&apos;s sign-in email and password.
                   </p>
                   <p className="mt-2 text-xs font-bold text-auth-muted">
                     {collector.hasLogin ? "Login linked" : "No login linked yet"}
@@ -215,33 +216,60 @@ export function CollectorEditModal({
                 </div>
               </div>
 
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
-                  Temporary login email
-                </span>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#DCE6E0] bg-white px-3 py-3">
                 <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(event) => setLoginEmail(event.target.value)}
-                  placeholder="collector@mrhaz.local"
-                  autoComplete="off"
-                  className="h-11 w-full rounded-xl border border-[#DCE6E0] bg-white px-3 text-sm font-semibold text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600"
+                  type="checkbox"
+                  checked={updateLogin}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setUpdateLogin(checked);
+                    if (!checked) setLoginPassword("");
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-[#DCE6E0] text-brand-800 focus:ring-brand-600"
                 />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-auth-text">
+                    {collector.hasLogin
+                      ? "Update login email & password"
+                      : "Set temporary login credentials"}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-auth-muted">
+                    Leave unchecked to save collector details without changing login.
+                  </span>
+                </span>
               </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
-                  Temporary password
-                </span>
-                <input
-                  type="text"
-                  value={loginPassword}
-                  onChange={(event) => setLoginPassword(event.target.value)}
-                  placeholder="At least 8 characters"
-                  autoComplete="new-password"
-                  className="h-11 w-full rounded-xl border border-[#DCE6E0] bg-white px-3 text-sm font-semibold text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600"
-                />
-              </label>
+              {updateLogin ? (
+                <>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
+                      Temporary login email
+                    </span>
+                    <input
+                      type="email"
+                      value={loginEmail}
+                      onChange={(event) => setLoginEmail(event.target.value)}
+                      placeholder="collector@mrhaz.local"
+                      autoComplete="off"
+                      className="h-11 w-full rounded-xl border border-[#DCE6E0] bg-white px-3 text-sm font-semibold text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold tracking-wide text-auth-muted uppercase">
+                      Temporary password
+                    </span>
+                    <input
+                      type="text"
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      placeholder="At least 8 characters"
+                      autoComplete="new-password"
+                      className="h-11 w-full rounded-xl border border-[#DCE6E0] bg-white px-3 text-sm font-semibold text-auth-text outline-none placeholder:text-auth-muted/70 focus:border-brand-600"
+                    />
+                  </label>
+                </>
+              ) : null}
             </div>
           ) : null}
 

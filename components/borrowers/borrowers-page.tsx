@@ -10,14 +10,16 @@ import {
   ChevronRight,
   Clock3,
   Eye,
+  Loader2,
   MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
   UserPlus,
   Users,
+  XCircle,
 } from "lucide-react";
-import { saveBorrower } from "@/app/actions/borrowers";
+import { approveBorrower, rejectBorrower, saveBorrower } from "@/app/actions/borrowers";
 import { MobileCollapsibleStats } from "@/components/app/mobile-collapsible-stats";
 import { usePageSearch } from "@/components/app/page-search";
 import { AddBorrowerModal } from "@/components/borrowers/add-borrower-modal";
@@ -75,22 +77,23 @@ export function BorrowersPage({
   borrowers: BorrowerRecord[];
   createOptions: BorrowerCreateOptions;
 }) {
-  const summary = useMemo(() => summarizeBorrowers(borrowers), [borrowers]);
+  const [rows, setRows] = useState(borrowers);
+  const summary = useMemo(() => summarizeBorrowers(rows), [rows]);
   const areas = useMemo(
     () =>
-      [...new Set(borrowers.map((b) => b.area).filter((area) => area && area !== "—"))].sort(),
-    [borrowers],
+      [...new Set(rows.map((b) => b.area).filter((area) => area && area !== "—"))].sort(),
+    [rows],
   );
   const collectors = useMemo(
     () =>
       [
         ...new Set(
-          borrowers
+          rows
             .map((b) => b.collectorName)
             .filter((name): name is string => Boolean(name && name !== "—")),
         ),
       ].sort(),
-    [borrowers],
+    [rows],
   );
   const [tab, setTab] = useState<TabKey>("all");
   const { query, setQuery } = usePageSearch();
@@ -104,7 +107,15 @@ export function BorrowersPage({
   const [modal, setModal] = useState<"profile" | "with-loan" | null>(null);
   const [viewing, setViewing] = useState<BorrowerRecord | null>(null);
   const [editing, setEditing] = useState<BorrowerRecord | null>(null);
+  const [approvalConfirm, setApprovalConfirm] = useState<{
+    borrower: BorrowerRecord;
+    action: "approve" | "reject";
+  } | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setRows(borrowers);
+  }, [borrowers]);
 
   useEffect(() => {
     setPage(1);
@@ -131,7 +142,7 @@ export function BorrowersPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    return borrowers.filter((borrower) => {
+    return rows.filter((borrower) => {
       if (tab === "with-loan" && borrower.loanStatus !== "With Loan") return false;
       if (tab === "no-loan" && borrower.loanStatus !== "No Loan") return false;
       if (tab === "overdue" && borrower.status !== "Overdue") return false;
@@ -150,7 +161,19 @@ export function BorrowersPage({
         borrower.area.toLowerCase().includes(q)
       );
     });
-  }, [borrowers, tab, query, collectorFilter, loanFilter, statusFilter, areaFilter]);
+  }, [rows, tab, query, collectorFilter, loanFilter, statusFilter, areaFilter]);
+
+  function applyApprovalStatus(borrowerId: string, status: BorrowerStatus) {
+    setRows((prev) =>
+      prev.map((row) => (row.id === borrowerId ? { ...row, status } : row)),
+    );
+    setSelected((prev) => {
+      if (!prev.has(borrowerId)) return prev;
+      const next = new Set(prev);
+      next.delete(borrowerId);
+      return next;
+    });
+  }
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -188,6 +211,14 @@ export function BorrowersPage({
       else next.add(id);
       return next;
     });
+  }
+
+  function selectTab(next: TabKey) {
+    setTab(next);
+    // Tab chips advertise global counts — clear dropdowns that would hide those rows.
+    setLoanFilter("all");
+    setStatusFilter("all");
+    setPage(1);
   }
 
   return (
@@ -231,34 +262,22 @@ export function BorrowersPage({
             <TabChip
               active={tab === "all"}
               label={`All Borrowers (${summary.total})`}
-              onClick={() => {
-                setTab("all");
-                setPage(1);
-              }}
+              onClick={() => selectTab("all")}
             />
             <TabChip
               active={tab === "with-loan"}
               label={`With Loan (${summary.withLoan})`}
-              onClick={() => {
-                setTab("with-loan");
-                setPage(1);
-              }}
+              onClick={() => selectTab("with-loan")}
             />
             <TabChip
               active={tab === "no-loan"}
               label={`No Loan (${summary.noLoan})`}
-              onClick={() => {
-                setTab("no-loan");
-                setPage(1);
-              }}
+              onClick={() => selectTab("no-loan")}
             />
             <TabChip
               active={tab === "overdue"}
               label={`Overdue (${summary.overdue})`}
-              onClick={() => {
-                setTab("overdue");
-                setPage(1);
-              }}
+              onClick={() => selectTab("overdue")}
             />
           </div>
 
@@ -284,7 +303,9 @@ export function BorrowersPage({
               <select
                 value={loanFilter}
                 onChange={(event) => {
-                  setLoanFilter(event.target.value as "all" | BorrowerLoanStatus);
+                  const next = event.target.value as "all" | BorrowerLoanStatus;
+                  setLoanFilter(next);
+                  if (tab === "with-loan" || tab === "no-loan") setTab("all");
                   setPage(1);
                 }}
                 className="h-11 min-w-[10rem] rounded-full border border-[#DCE6E0] bg-white px-4 text-sm font-semibold text-auth-text outline-none focus:border-brand-600"
@@ -297,7 +318,9 @@ export function BorrowersPage({
               <select
                 value={statusFilter}
                 onChange={(event) => {
-                  setStatusFilter(event.target.value as "all" | BorrowerStatus);
+                  const next = event.target.value as "all" | BorrowerStatus;
+                  setStatusFilter(next);
+                  if (tab === "overdue") setTab("all");
                   setPage(1);
                 }}
                 className="h-11 min-w-[10rem] rounded-full border border-[#DCE6E0] bg-white px-4 text-sm font-semibold text-auth-text outline-none focus:border-brand-600"
@@ -406,10 +429,14 @@ export function BorrowersPage({
               <MobileBorrowerCard
                 key={row.id}
                 borrower={row}
+                canApprove={createOptions.canApprove}
                 checked={selected.has(row.id)}
                 onToggle={() => toggleOne(row.id)}
                 onView={() => setViewing(row)}
                 onEdit={() => setEditing(row)}
+                onRequestApproval={(action) =>
+                  setApprovalConfirm({ borrower: row, action })
+                }
               />
             ))
           )}
@@ -480,7 +507,16 @@ export function BorrowersPage({
                       {pesos.format(row.outstanding)}
                     </td>
                     <td className="px-5 py-3.5">
-                      <StatusDot status={row.status} />
+                      <StatusCell
+                        status={row.status}
+                        canApprove={createOptions.canApprove}
+                        onApprove={() =>
+                          setApprovalConfirm({ borrower: row, action: "approve" })
+                        }
+                        onReject={() =>
+                          setApprovalConfirm({ borrower: row, action: "reject" })
+                        }
+                      />
                     </td>
                     <td className="px-5 py-3.5">
                       <RowActions
@@ -585,6 +621,18 @@ export function BorrowersPage({
           onClose={() => setEditing(null)}
         />
       ) : null}
+
+      {approvalConfirm ? (
+        <BorrowerApprovalConfirmModal
+          borrower={approvalConfirm.borrower}
+          action={approvalConfirm.action}
+          onClose={() => setApprovalConfirm(null)}
+          onSuccess={(status) => {
+            applyApprovalStatus(approvalConfirm.borrower.id, status);
+            setApprovalConfirm(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -674,23 +722,104 @@ function LoanPill({ status }: { status: BorrowerLoanStatus }) {
   );
 }
 
-function StatusDot({ status }: { status: BorrowerStatus }) {
-  const color =
-    status === "Active"
-      ? "bg-brand-600"
-      : status === "Pending"
-        ? "bg-amber-500"
-        : status === "Overdue"
-          ? "bg-red-500"
-          : status === "Rejected"
-            ? "bg-slate-400"
-            : "bg-orange-500";
+function statusDotColor(status: BorrowerStatus) {
+  if (status === "Active") return "bg-brand-600";
+  if (status === "Pending") return "bg-amber-500";
+  if (status === "Overdue") return "bg-red-500";
+  if (status === "Rejected") return "bg-slate-400";
+  return "bg-orange-500";
+}
 
+function StatusDot({ status }: { status: BorrowerStatus }) {
   return (
     <span className="inline-flex items-center gap-2 text-sm font-semibold text-auth-text">
-      <span className={`h-2.5 w-2.5 rounded-full ${color}`} />
+      <span className={`h-2.5 w-2.5 rounded-full ${statusDotColor(status)}`} />
       {status}
     </span>
+  );
+}
+
+function StatusCell({
+  status,
+  canApprove = false,
+  onApprove,
+  onReject,
+}: {
+  status: BorrowerStatus;
+  canApprove?: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const interactive = canApprove && status === "Pending";
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  if (!interactive) {
+    return <StatusDot status={status} />;
+  }
+
+  return (
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFF7E6] px-2.5 py-1 text-sm font-semibold text-amber-900 hover:bg-[#FFEFCC]"
+      >
+        <span className={`h-2.5 w-2.5 rounded-full ${statusDotColor(status)}`} />
+        {status}
+        <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute top-9 left-0 z-20 w-40 overflow-hidden rounded-2xl border border-[#E4EEE8] bg-white py-1.5 shadow-xl"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-sm font-semibold text-brand-800 hover:bg-[#F7FBF8]"
+            onClick={() => {
+              setOpen(false);
+              onApprove();
+            }}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            Approve
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-sm font-semibold text-red-700 hover:bg-[#F7FBF8]"
+            onClick={() => {
+              setOpen(false);
+              onReject();
+            }}
+          >
+            <XCircle className="h-4 w-4" />
+            Reject
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -851,18 +980,144 @@ function IconAction({
   );
 }
 
+function BorrowerApprovalConfirmModal({
+  borrower,
+  action,
+  onClose,
+  onSuccess,
+}: {
+  borrower: BorrowerRecord;
+  action: "approve" | "reject";
+  onClose: () => void;
+  onSuccess: (status: BorrowerStatus) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const isApprove = action === "approve";
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !pending) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose, pending]);
+
+  function confirm() {
+    if (submittingRef.current || pending) return;
+    submittingRef.current = true;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = isApprove
+          ? await approveBorrower(borrower.id)
+          : await rejectBorrower(borrower.id);
+        if (result.error) {
+          setError(result.error);
+          submittingRef.current = false;
+          return;
+        }
+        onSuccess(isApprove ? "Active" : "Rejected");
+        router.refresh();
+      } catch {
+        setError("Something went wrong. Please try again.");
+        submittingRef.current = false;
+      }
+    });
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="borrower-approval-title"
+      onClick={() => {
+        if (!pending) onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-md overflow-hidden rounded-[28px] bg-white shadow-xl ring-1 ring-[#E4EEE8]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="border-b border-[#EEF3EF] px-5 py-4 sm:px-6">
+          <p className="text-xs font-bold tracking-wide text-auth-muted uppercase">
+            {isApprove ? "Approve borrower" : "Reject borrower"}
+          </p>
+          <h2 id="borrower-approval-title" className="mt-1 text-lg font-extrabold text-auth-text">
+            {borrower.fullName}
+          </h2>
+          <p className="mt-1 text-sm text-auth-muted">
+            {borrower.accountNo}
+            {isApprove
+              ? " will become Active and available for loans."
+              : " will be marked Rejected."}
+          </p>
+        </div>
+
+        <div className="space-y-4 px-5 py-5 sm:px-6">
+          <p className="text-sm font-semibold text-auth-text">
+            {isApprove
+              ? "Are you sure you want to approve this pending borrower?"
+              : "Are you sure you want to reject this pending borrower?"}
+          </p>
+          {error ? (
+            <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={onClose}
+              className="h-11 rounded-xl border border-[#DCE6E0] bg-white px-4 text-sm font-bold text-auth-text hover:bg-[#F7FBF8] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={confirm}
+              className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-60 ${
+                isApprove
+                  ? "bg-[linear-gradient(90deg,#19A84A_0%,#0A7A3B_100%)]"
+                  : "bg-red-600 hover:bg-red-700"
+              }`}
+            >
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {isApprove ? "Confirm approve" : "Confirm reject"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MobileBorrowerCard({
   borrower,
+  canApprove = false,
   checked,
   onToggle,
   onView,
   onEdit,
+  onRequestApproval,
 }: {
   borrower: BorrowerRecord;
+  canApprove?: boolean;
   checked: boolean;
   onToggle: () => void;
   onView: () => void;
   onEdit: () => void;
+  onRequestApproval: (action: "approve" | "reject") => void;
 }) {
   return (
     <article className="px-4 py-4">
@@ -887,7 +1142,12 @@ function MobileBorrowerCard({
           <p className="mt-1 text-sm text-auth-muted">{placeLabel(borrower)}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <LoanPill status={borrower.loanStatus} />
-            <StatusDot status={borrower.status} />
+            <StatusCell
+              status={borrower.status}
+              canApprove={canApprove}
+              onApprove={() => onRequestApproval("approve")}
+              onReject={() => onRequestApproval("reject")}
+            />
             <span className="text-sm font-bold text-auth-text">
               {pesos.format(borrower.outstanding)}
             </span>
